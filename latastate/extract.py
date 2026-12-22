@@ -24,7 +24,16 @@ def three_phase(text: str) -> bool:
 
 _BASEMENT = re.compile(r"цокол|підвал|подвал", re.I)
 # "2 поверх", "на 1-му поверсі", "1й этаж"; not "9 поверхів" or "5-поверховий".
-_FLOOR = re.compile(r"(?<![\d/.,])(\d{1,2})\s*-?\s*(?:й|ий|му|ому|м|ом|го|ый|і)?\s+(?:поверх|поверсі|поверсу|поверху|этаж|этаже)\b", re.I)
+_FLOOR = re.compile(r"(?<![\d/.,])(\d{1,2})\s*-?\s*(?:й|ий|му|ому|м|ом|го|ый|і)?\s*(?:поверх|поверсі|поверсу|поверху|этаж|этаже)\b", re.I)
+# "1-6 этаж", "з 1 по 5 поверх", "1, 2 поверх": the first number.
+_FLOOR_RANGE = re.compile(r"(?<![\d/.,])(\d)\s*(?:-?й)?\s*(?:,|-|–|та|і|и|по)\s*\d{1,2}\s*-?\s*(?:й|му|ому|м|ом)?\s*(?:пов|этаж)", re.I)
+_BASEMENT_FLOOR = re.compile(r"(?:цокол|підвал|подвал)\w*\s+(?:поверх|поверсі|этаж|приміщ|помещ)|(?:поверх|этаж)\s*[:–—-]?\s*(?:цокол|підвал|подвал)", re.I)
+# "Поверх: 3-й", "этаж 2 из 5", "2/5 поверх"
+_LABELLED_FLOOR = re.compile(
+    r"\b(?:поверх|этаж)(?:\s*[:–—-]\s*|\s+)(\d{1,2})(?!\d|[.,]\d|\s*(?:кв|м\b|м2|м²|каб|кім|ком|\$|грн|хв|мин|-?\s*(?:й\s*)?(?:пов|эт)))"
+    r"|(?<![\d/.,])(\d{1,2})\s*/\s*\d{1,2}\s*-?\s*(?:й|ти)?\s*(?:пов\b|пов\.|поверх|эт\b|эт\.|этаж)", re.I)
+# "Поверх: 8" is about the premises, whatever else the text says about shops on the ground floor.
+_FLOOR_FIELD = re.compile(r"\b(?:поверх|этаж)\s*:\s*(?:(\d{1,2})(?!\d|[.,]\d|\s*-?\s*пов|\s*(?:кв|м\b|м\.|м2|м²))|(?:перш|перв))", re.I)
 _FLOOR_WORDS = [
     (re.compile(r"\b(?:перш|перв)\w{1,3}\s+(?:поверх|поверсі|поверху|этаж|этаже)\b", re.I), 1),
     (re.compile(r"\b(?:друг|втор)\w{1,3}\s+(?:поверх|поверсі|поверху|этаж|этаже)\b", re.I), 2),
@@ -34,7 +43,13 @@ _FLOOR_WORDS = [
 
 def floor(text: str) -> int | None:
     """The lowest floor mentioned (0 for a basement), or None if the ad doesn't say."""
+    fields = [int(m[1] or 1) for m in _FLOOR_FIELD.finditer(text)]
+    if fields:
+        return min(fields)
     floors = [int(m[1]) for m in _FLOOR.finditer(text)]
+    floors += [int(m[1] or m[2]) for m in _LABELLED_FLOOR.finditer(text)]
+    floors += [int(m[1]) for m in _FLOOR_RANGE.finditer(text)]
+    floors += [0] * bool(_BASEMENT_FLOOR.search(text))
     floors += [n for rx, n in _FLOOR_WORDS if rx.search(text)]
     if floors:
         return min(floors)

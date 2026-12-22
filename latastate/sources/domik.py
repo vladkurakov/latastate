@@ -29,7 +29,7 @@ _CATEGORIES = {
     "budivlyu": "будівлі",
     "gotoviy-biznes": "бізнес",
 }
-_KINDS = {"sklad": "склад", "virobniche-primischennya": "виробництво"}  # categories that say what the premises are
+_KINDS = {"ofis": "офіс", "sklad": "склад", "virobniche-primischennya": "виробництво"}  # categories that say what the premises are
 _DATA = re.compile(r'id="__preloadString" data-json="([^"]*)"')
 _CITY = re.compile(r"(?:^|, )(?:м\.|с\.|смт\.?) ?([^,]+)(?:, |$)")
 

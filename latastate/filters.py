@@ -6,10 +6,12 @@ def rejection(listing: Listing, rules: dict) -> str | None:
     """Why the listing doesn't match, or None if it does. Unknown fields never reject."""
     if listing.area is not None and not rules["area_min"] <= listing.area <= rules["area_max"]:
         return "area"
-    if listing.floor is not None and listing.floor > rules["floor_max"]:
+    # Sellers often leave a site's floor field at 1, so the text has to agree.
+    if any(floor is not None and floor > rules["floor_max"] for floor in (listing.floor, extract.floor(listing.text))):
         return "floor"
-    if purpose.is_storage(listing):
-        return "storage"
+    unsuitable = purpose.rejection(listing)
+    if unsuitable:
+        return unsuitable
     power = extract.power_kw(listing.text)
     if power is None:
         return None if rules["keep_unknown_power"] else "power not stated"
