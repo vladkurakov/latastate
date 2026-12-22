@@ -9,6 +9,7 @@ import json
 import math
 import re
 from collections.abc import Callable, Iterator
+from dataclasses import replace
 from datetime import datetime, timedelta
 from functools import partial
 
@@ -28,6 +29,7 @@ _CATEGORIES = {
     "budivlyu": "будівлі",
     "gotoviy-biznes": "бізнес",
 }
+_KINDS = {"sklad": "склад", "virobniche-primischennya": "виробництво"}  # categories that say what the premises are
 _DATA = re.compile(r'id="__preloadString" data-json="([^"]*)"')
 _CITY = re.compile(r"(?:^|, )(?:м\.|с\.|смт\.?) ?([^,]+)(?:, |$)")
 
@@ -76,14 +78,15 @@ def fetch(category: str, cities: set[str], window: Window, get: Callable[[str], 
         ads, total = parse_page(get(url))
     except PageGone:  # how Domik shows a category with no ads
         return
+    kind = _KINDS.get(category, "")
     pages = math.ceil(total / len(ads)) if ads else 0
-    yield from (ad for ad in ads if ad.city in cities)
+    yield from (replace(ad, kind=kind) for ad in ads if ad.city in cities)
     for page in range(2, pages + 1):
         try:
             ads, _ = parse_page(get(f"{url}/page-{page}"))
         except PageGone:
             return
-        yield from (ad for ad in ads if ad.city in cities)
+        yield from (replace(ad, kind=kind) for ad in ads if ad.city in cities)
 
 
 def checks(settings: dict) -> list[Check]:

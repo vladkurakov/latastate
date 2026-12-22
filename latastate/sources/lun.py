@@ -52,7 +52,8 @@ def parse_ad(ad: dict) -> Listing:
     site = ad["site"]["displayName"]
     return Listing(
         source=_SITES.get(site, site), id=str(ad["id"]), url=ad["urlRaw"], city=places.get("city", ""),
-        title=ad["header"] or "", description=text,
+        title="", description=text,  # the site's heading is only the address
+        kind=", ".join(aim["name"] for aim in ad.get("aim") or []),
         area=ad["areaTotal"], floor=ad["floor"] if ad["floor"] is not None else extract.floor(text),
         price=ad["price"], currency=(ad["currency"] or "uah").upper(),
         district=places.get("district"), street=street, house=house,

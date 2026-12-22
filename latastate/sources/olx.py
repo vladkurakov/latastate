@@ -30,8 +30,12 @@ def search_url(city: str, area: tuple[int, int], page: int) -> str:
     return f"{_BASE}{city}/?{urllib.parse.urlencode(query)}"
 
 
-def _param(ad: dict, key: str) -> float | None:
-    value = next((p.get("normalizedValue") for p in ad["params"] if p["key"] == key), None)
+def _param(ad: dict, key: str, field: str = "normalizedValue"):
+    return next((p.get(field) for p in ad["params"] if p["key"] == key), None)
+
+
+def _number(ad: dict, key: str) -> float | None:
+    value = _param(ad, key)
     try:
         return float(value)
     except (TypeError, ValueError):
@@ -44,12 +48,13 @@ def parse_ad(ad: dict) -> Listing:
     text = f"{title}\n{description}"
     price = (ad.get("price") or {}).get("regularPrice") or {}
     path = [part.strip() for part in (ad["location"].get("pathName") or "").split(",")]
-    floor = _param(ad, "floor")
+    floor = _number(ad, "floor")
     street, house = extract.address(text)
     return Listing(
         source=NAME, id=str(ad["id"]), url=ad["url"], city=ad["location"]["cityName"],
         title=title, description=description,
-        area=_param(ad, "total_area"),
+        kind=_param(ad, "comm_re_object_type", "value") or "",
+        area=_number(ad, "total_area"),
         floor=int(floor) if floor is not None else extract.floor(text),
         price=price.get("value"), currency=price.get("currencyCode") or "UAH",
         district=path[2] if len(path) > 2 else None, street=street, house=house,
