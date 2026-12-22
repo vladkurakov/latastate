@@ -4,6 +4,7 @@ import json
 import re
 import urllib.parse
 from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
 
@@ -14,14 +15,15 @@ from .web import download, plain
 
 NAME = "OLX"
 _BASE = "https://www.olx.ua/uk/nedvizhimost/kommercheskaya-nedvizhimost/arenda-kommercheskoy-nedvizhimosti/"
+_MAX_RESULTS = 1000  # OLX shows no more than this for one search
 _STATE = re.compile(r'__PRERENDERED_STATE__\s*=\s*("(?:[^"\\]|\\.)*")')
 
 
-def search_url(city: str, filters: dict, page: int) -> str:
+def search_url(city: str, area: tuple[int, int], page: int) -> str:
     query = {
         "search[order]": "created_at:desc",
-        "search[filter_float_total_area:from]": filters["area_min"],
-        "search[filter_float_total_area:to]": filters["area_max"],
+        "search[filter_float_total_area:from]": area[0],
+        "search[filter_float_total_area:to]": area[1],
     }
     if page > 1:
         query["page"] = page
@@ -56,28 +58,43 @@ def parse_ad(ad: dict) -> Listing:
     )
 
 
-def parse_page(page: str) -> tuple[list[tuple[Listing, bool]], int]:
-    """([(listing, is promoted)], total pages)"""
+@dataclass
+class Page:
+    ads: list[tuple[Listing, bool]]  # (listing, is promoted)
+    pages: int
+    results: int  # may be more than the pages can show
+
+
+def parse_page(page: str) -> Page:
     match = _STATE.search(page)
     if not match:
         raise SourceError("the page has no listing data")
     try:
         results = json.loads(json.loads(match[1]))["listing"]["listing"]
-        return [(parse_ad(ad), bool(ad.get("isPromoted"))) for ad in results["ads"]], results["totalPages"]
+        ads = [(parse_ad(ad), bool(ad.get("isPromoted"))) for ad in results["ads"]]
+        return Page(ads, results["totalPages"], results["visibleElements"])
     except (KeyError, TypeError, ValueError) as error:
         raise SourceError(f"the listing data changed its shape: {error!r}") from error
 
 
 def fetch(city: dict, filters: dict, window: Window, get: Callable[[str], str] = download) -> Iterator[Listing]:
-    page = total = 1
-    while page <= total:
-        ads, total = parse_page(get(search_url(city["olx"], filters, page)))
-        yield from (listing for listing, _ in ads if listing.city == city["name"])
-        # Pages run from newest to oldest, except for promoted ads, which are mixed in.
-        regular = [listing.refreshed for listing, promoted in ads if not promoted]
-        if regular and max(regular) < window.since:
-            return
-        page += 1
+    areas = [(filters["area_min"], filters["area_max"])]
+    while areas:
+        area = low, high = areas.pop()
+        number = pages = 1
+        while number <= pages:
+            page = parse_page(get(search_url(city["olx"], area, number)))
+            pages = page.pages
+            if window.since is None and page.results > _MAX_RESULTS and high - low > 1:
+                middle = (low + high) // 2
+                areas += [(low, middle), (middle, high)]
+                break
+            yield from (listing for listing, _ in page.ads if listing.city == city["name"])
+            # Pages run from newest to oldest, except for promoted ads, which are mixed in.
+            regular = [listing.refreshed for listing, promoted in page.ads if not promoted]
+            if window.since and regular and max(regular) < window.since:
+                break
+            number += 1
 
 
 def checks(settings: dict) -> list[Check]:

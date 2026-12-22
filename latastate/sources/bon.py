@@ -15,8 +15,9 @@ NAME = "BON"
 _SITE = "https://bon.ua"
 _SEARCH = _SITE + "/nedvizhimost/arenda-komercheskoy-nedvizhimosti/"
 _CARD = re.compile(
-    r'data-id="(?P<id>\d+)".*?m-price-wrap">(?P<price>.*?)</p>.*?href="(?P<url>[^"]+)" class="m-title">(?P<title>.*?)</a>'
+    r'data-id="(?P<id>\d+)".*?href="(?P<url>[^"]+)" class="m-title">(?P<title>.*?)</a>'
     r'.*?class="m-region">(?P<city>.*?)</li>.*?m-date">\s*(?P<date>\d\d\.\d\d\.\d{4})', re.S)
+_PRICE = re.compile(r'm-price-wrap">(.*?)</p>', re.S)
 _DESCRIPTION = re.compile(r'class="card-description">(.*?)</div>', re.S)
 _CURRENCIES = {"$": "USD", "€": "EUR"}
 _KYIV = ZoneInfo("Europe/Kyiv")
@@ -28,8 +29,9 @@ def parse_page(page: str) -> list[Listing]:
     for card in cards:
         m = _CARD.search(card)
         if not m:
-            continue  # an ad without a price, or a banner
-        price = plain(m["price"])
+            continue  # a banner
+        price = _PRICE.search(card)
+        price = plain(price[1]) if price else ""
         digits = re.sub(r"[^\d]", "", price)
         ads.append(Listing(
             source=NAME, id=m["id"], url=_SITE + m["url"], city=plain(m["city"]), title=" ".join(plain(m["title"]).split()),
@@ -58,16 +60,28 @@ def add_details(listing: Listing, page: str) -> None:
 
 
 def fetch(city: dict, window: Window, get: Callable[[str], str] = download) -> Iterator[Listing]:
-    # Some 10 ads a day appear in Kyiv and a page holds 30, so the first page is enough.
-    for listing in parse_page(get(_SEARCH + city["bon"])):
-        if listing.city != city["name"]:
-            continue
-        if listing.created >= window.oldest and not window.is_seen(NAME, listing.id):
+    url = _SEARCH + city["bon"]
+    number = pages = 1
+    while number <= pages:
+        page = get(url if number == 1 else f"{url}/page/{number}")
+        ads = parse_page(page)
+        pages = max([pages, *map(int, re.findall(rf"/{city['bon']}/page/(\d+)", page))])
+        for listing in ads:
+            if listing.city != city["name"]:
+                continue
+            if window.is_posted(NAME, listing.id):
+                yield listing
+                continue
+            # Dates have no time, so the whole day of the previous check is read again.
+            if window.since and listing.created.date() < window.since.astimezone(_KYIV).date():
+                pages = 0  # ads run from newest to oldest, so later pages are older still
+                continue
             try:
                 add_details(listing, get(listing.url))
             except PageGone:
                 continue
-        yield listing
+            yield listing
+        number += 1
 
 
 def checks(settings: dict) -> list[Check]:

@@ -12,9 +12,8 @@ class SourceError(Exception):
 @dataclass
 class Window:
     """What a run still needs from a site."""
-    since: datetime  # the previous check, with some overlap
-    oldest: datetime  # ads published before this are never news
-    is_seen: Callable[[str, str], bool]  # (source, id)
+    since: datetime | None  # the previous check, with some overlap; None to read everything
+    is_posted: Callable[[str, str], bool]  # (source, id)
 
 
 @dataclass

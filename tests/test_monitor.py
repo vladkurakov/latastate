@@ -1,4 +1,5 @@
 import json
+import re
 import tomllib
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -27,8 +28,8 @@ def ad(id=1, city="Київ", params=(("floor", "1"), ("total_area", "130")), re
             "location": {"cityName": city, "pathName": f"Київська область, {city}, Печерський"}}
 
 
-def page(ads, total_pages=1):
-    state = json.dumps({"listing": {"listing": {"ads": ads, "totalPages": total_pages}}})
+def page(ads, total_pages=1, results=3):
+    state = json.dumps({"listing": {"listing": {"ads": ads, "totalPages": total_pages, "visibleElements": results}}})
     return f"<script>window.__PRERENDERED_STATE__= {json.dumps(state)};</script>"
 
 
@@ -37,6 +38,12 @@ def world():
     """A monitor with a fake site and a fake group."""
     class World:
         every = timedelta(0)
+        fail_after = None
+
+        def send(self, text):
+            if len(self.posts) == self.fail_after:
+                raise telegram.TelegramError("sendMessage: timed out")
+            self.posts.append(text)
 
         def run(self, now=NOW):
             def read(window):
@@ -45,7 +52,7 @@ def world():
                     raise self.site
                 return self.site
             checks = [Check("OLX", "Київ", read, self.every), *self.more]
-            return monitor.run(SETTINGS, checks, self.store, now, self.posts.append, log=lambda *_: None)
+            return monitor.run(SETTINGS, checks, self.store, now, self.send, log=lambda *_: None)
 
     result = World()
     result.site, result.posts, result.windows, result.more = [], [], [], []
@@ -53,58 +60,44 @@ def world():
     return result
 
 
-def test_first_run_is_silent_then_only_new_ones_are_posted_once(world):
-    world.site = [listing("1")]
+def test_everything_is_posted_once(world):
+    world.site = [listing("1", created=NOW - timedelta(days=900)), listing("2"), listing("3", floor=5)]
     assert world.run()
-    assert world.posts == []
-    world.site = [listing("1"), listing("2")]
+    assert len(world.posts) == 2 and world.windows[0].since is None
+    world.site = [listing("1"), listing("2"), listing("4")]
     world.run()
-    assert len(world.posts) == 1 and "https://olx/2" in world.posts[0]
+    world.run()
+    assert len(world.posts) == 3 and "https://olx/4" in world.posts[2]
+
+
+def test_an_ad_that_starts_to_match_later_is_posted(world):
+    world.site = [listing("1", floor=5)]
+    world.run()
+    world.site = [listing("1", floor=1)]
     world.run()
     assert len(world.posts) == 1
 
 
-def test_renewed_old_ads_and_reposts_are_not_news(world):
-    world.site = [listing("1", street="вул. Тестова", house="5")]
-    world.run()
-    world.site = [listing("2", created=NOW - timedelta(days=60)), listing("3", street="вул. Тестова", house="5")]
-    world.run()
-    assert world.posts == []
-
-
-def test_listings_are_retried_when_telegram_fails(world):
-    world.site = [listing("1")]
-    world.run()
-    world.site = [listing("2")]
-    good, world.posts = world.posts, None  # sending now raises
-    with pytest.raises(AttributeError):
+def test_only_what_telegram_accepted_counts_as_posted(world):
+    world.site = [listing(str(i)) for i in range(5)]
+    world.fail_after = 2
+    with pytest.raises(telegram.TelegramError):
         world.run()
-    world.posts = good
+    world.fail_after = None
     world.run()
-    assert len(world.posts) == 1
-
-
-def test_a_site_added_later_starts_silently(world):
-    world.site = [listing("1")]
-    world.run()
-    rieltor = [listing("10", source="Rieltor")]
-    world.more = [Check("LUN", "Київ", lambda window: rieltor)]
-    world.site.append(listing("2"))
-    world.run()
-    assert len(world.posts) == 1 and "https://olx/2" in world.posts[0]
-    rieltor.append(listing("11", source="Rieltor"))
-    world.run()
-    assert len(world.posts) == 2 and "Rieltor" in world.posts[1]
+    assert world.windows[1].since is None
+    assert [post.split("/")[-1] for post in world.posts] == ["0", "1", "2", "3", "4"]
 
 
 def test_one_property_on_two_sites_is_posted_once(world):
     lun = [listing("9", source="Rieltor")]
     world.site, world.more = [listing("1")], [Check("LUN", "Київ", lambda window: lun)]
     world.run()
+    assert len(world.posts) == 2
     world.site.append(listing("2", street="вул. Тестова", house="21Б"))
     lun.append(listing("10", source="Rieltor", street="Тестова", house="21-б", area=75.3))
     world.run()
-    assert len(world.posts) == 1
+    assert len(world.posts) == 3
 
 
 def test_a_daily_site_is_skipped_until_the_next_day(world):
@@ -130,7 +123,7 @@ def test_broken_site_warns_once_and_again_after_recovery(world):
     assert world.run()
     world.site = SourceError("HTTP 403")
     world.run()
-    assert len(world.posts) == 2
+    assert len(world.posts) == 3
 
 
 @pytest.mark.parametrize("fields, reason", [
@@ -166,11 +159,11 @@ def test_many_listings_are_combined():
 
 
 def test_olx_ad():
-    parsed, promoted = olx.parse_page(page([ad(promoted=True)]))[0][0]
+    parsed, promoted = olx.parse_page(page([ad(promoted=True)])).ads[0]
     assert promoted
     assert (parsed.title, parsed.area, parsed.floor, parsed.price, parsed.district) == ("Оренда, Видубичі", 130, 1, 60000, "Печерський")
     assert (parsed.street, parsed.house) == ("вул. Тестова", "5")
-    assert olx.parse_page(page([ad(params=())]))[0][0][0].floor is None
+    assert olx.parse_page(page([ad(params=())])).ads[0][0].floor is None
 
 
 def test_olx_reads_pages_until_they_are_older_than_the_last_check():
@@ -182,10 +175,20 @@ def test_olx_reads_pages_until_they_are_older_than_the_last_check():
         urls.append(url)
         return pages[len(urls) - 1]
 
-    window = Window(NOW - timedelta(days=1), NOW - timedelta(days=7), lambda source, id: False)
+    window = Window(NOW - timedelta(days=1), lambda source, id: False)
     found = olx.fetch({"name": "Київ", "olx": "kiev"}, SETTINGS["filters"], window, get)
     assert [item.id for item in found] == ["1", "3", "4"]
     assert len(urls) == 2 and "page=2" in urls[1]
+
+
+def test_olx_splits_a_first_search_that_is_too_long_to_show():
+    def get(url):
+        low, high = map(int, re.findall(r"%5D=(\d+)", url))
+        return page([ad(low), ad(high)], results=1500 if high - low > 100 else 3)
+
+    window = Window(None, lambda source, id: False)
+    found = olx.fetch({"name": "Київ", "olx": "kiev"}, SETTINGS["filters"], window, get)
+    assert {item.id for item in found} == {"50", "125", "200"}
 
 
 @pytest.mark.parametrize("html", ["<html>captcha</html>", "__PRERENDERED_STATE__= \"{}\"", page([{"id": 1}])])
