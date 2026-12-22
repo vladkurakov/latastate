@@ -2,17 +2,13 @@
 import base64, gzip, re, time, urllib.request, urllib.error
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 URLS = """
-https://domik.ua/uk/znyati-ofis-kiyiv
-https://domik.ua/uk/znyati-torgovelne-primischennya-kiyiv
-https://domik.ua/uk/znyati-sklad-kiyiv
-https://domik.ua/uk/znyati-virobniche-primischennya-kiyiv
-https://domik.ua/uk/znyati-budivlyu-kiyiv
-https://domik.ua/uk/znyati-gotoviy-biznes-kiyiv
-https://domik.ua/uk/znyati-primischennya-vilnogo-priznachennya-irpin
-https://domik.ua/uk/znyati-ofis-irpin
-https://bon.ua/nedvizhimost/arenda-komercheskoy-nedvizhimosti/brovaryi
-https://bon.ua/nedvizhimost/arenda-komercheskoy-nedvizhimosti/borispol
-https://bon.ua/nedvizhimost/arenda-komercheskoy-nedvizhimosti/bucha
+https://domik.ua/uk/znyati-primischennya-vilnogo-priznachennya-kiyivska-obl
+https://domik.ua/uk/znyati-ofis-kiyivska-obl
+https://domik.ua/uk/znyati-torgovelne-primischennya-kiyivska-obl
+https://domik.ua/uk/znyati-sklad-kiyivska-obl
+https://bon.ua/nedvizhimost/arenda-komercheskoy-nedvizhimosti/vorzel
+https://bon.ua/nedvizhimost/arenda-komercheskoy-nedvizhimosti/irpen
+https://bon.ua/obyavlenie/sklady-buchanskii-sviatopetrivske-centralna
 """.split()
 def get(u):
     try:
