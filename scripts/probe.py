@@ -1,24 +1,30 @@
-"""Temporary: print what OLX returns to a GitHub runner."""
+"""Temporary: print the structure of OLX listing data as seen by a GitHub runner."""
 import json, re, time, urllib.request, urllib.error
+from collections import Counter
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+base = "https://www.olx.ua/uk/nedvizhimost/kommercheskaya-nedvizhimost/arenda-kommercheskoy-nedvizhimosti/"
 def get(u):
     time.sleep(1)
     try:
-        r = urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": UA, "Accept-Language": "uk"}), timeout=30)
-        return r.status, r.geturl(), r.read().decode("utf8", "replace")
+        b = urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": UA, "Accept-Language": "uk"}), timeout=30).read().decode("utf8")
     except urllib.error.HTTPError as e:
-        return e.code, u, e.read().decode("utf8", "replace")[:300]
-    except Exception as e:
-        return 0, u, repr(e)
-base = "https://www.olx.ua/uk/nedvizhimost/kommercheskaya-nedvizhimost/arenda-kommercheskoy-nedvizhimosti/"
-for c in ["kiev", "irpen", "bucha", "vorzel", "brovary", "borispol"]:
-    s, u, b = get(base + c + "/")
-    ids = {k: sorted(set(re.findall(k + r'\\?"\s*:\s*\\?"?(\d+)', b)))[:8] for k in ("category_id", "city_id", "region_id", "cityId", "regionId", "categoryId")}
-    t = re.search(r"<title[^>]*>(.*?)</title>", b, re.S)
-    print("PAGE", c, s, u, len(b), t and t.group(1), ids, "PRERENDERED" in b)
-    if c == "kiev":
-        i = b.find("__PRERENDERED_STATE__"); print(b[i:i+1500])
-        print(set(re.findall(r'filter_\w+', b)))
-s, u, b = get("https://www.olx.ua/robots.txt"); print(b[:3000])
-s, u, b = get("https://www.olx.ua/api/v1/offers/?offset=0&limit=3&category_id=1614&sort_by=created_at:desc")
-print("API", s, b[:9000])
+        print("HTTP", e.code, u); return None
+    m = re.search(r'__PRERENDERED_STATE__\s*=\s*("(?:[^"\\]|\\.)*")', b)
+    return json.loads(json.loads(m.group(1)))["listing"]["listing"]
+S = "search%5Border%5D=created_at:desc"
+A = "&search%5Bfilter_float_total_area:from%5D=50&search%5Bfilter_float_total_area:to%5D=200"
+def show(name, u):
+    l = get(u)
+    if not l: return
+    ads = l["ads"]
+    print("==", name, {k: v for k, v in l.items() if k in ("pageNumber","totalElements","visibleElements","totalPages")}, len(ads),
+          "promoted", sum(a["isPromoted"] for a in ads), Counter(a["location"].get("cityName") for a in ads))
+    print([(p["key"]) for p in ads[0]["params"]], [a.get("createdTime") for a in ads[:12]], [a.get("lastRefreshTime") for a in ads[-3:]])
+    return ads
+ads = show("kiev plain", base + "kiev/")
+print(json.dumps(ads[0], ensure_ascii=False)[:5000])
+ads = show("sorted", base + "kiev/?" + S)
+ads = show("sorted+area", base + "kiev/?" + S + A)
+for a in ads: print(json.dumps({"t": a["title"], "p": {p["key"]: (p.get("value"), p.get("normalizedValue")) for p in a["params"]}, "price": a["price"].get("displayValue"), "loc": a["location"].get("pathName")}, ensure_ascii=False))
+show("page2", base + "kiev/?page=2&" + S + A)
+for c in ["irpen", "vorzel", "bucha", "brovary", "borispol"]: show(c, base + c + "/?" + S + A)
