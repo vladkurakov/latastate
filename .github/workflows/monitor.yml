@@ -1,0 +1,44 @@
+# Checks the sites and posts new listings: 09:00, 12:00, 15:00, 18:00 and 21:00 Kyiv time.
+name: Monitor
+on:
+  schedule:
+    - cron: "0 9,12,15,18,21 * * *"
+      timezone: "Europe/Kyiv"
+  workflow_dispatch:
+permissions:
+  contents: write # to save the memory of seen listings on the "state" branch
+concurrency:
+  group: monitor
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Load the memory of seen listings
+        run: |
+          mkdir state
+          # An absent branch means a first run. Any other failure must stop here,
+          # or the monitor would start over with an empty memory.
+          branch=$(git ls-remote --heads origin state)
+          if [ -n "$branch" ]; then
+            git fetch --depth=1 origin state
+            git show FETCH_HEAD:latastate.sqlite3 > state/latastate.sqlite3
+          fi
+      - name: Check the sites and post new listings
+        run: python -m latastate --db state/latastate.sqlite3
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      - name: Save the memory of seen listings
+        if: ${{ !cancelled() && hashFiles('state/latastate.sqlite3') != '' }}
+        run: |
+          # One commit, replaced each time, so the repository doesn't grow.
+          git switch --orphan state-new
+          cp state/latastate.sqlite3 .
+          git add -f latastate.sqlite3
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -qm "Listings seen by $(date -u +%FT%RZ)"
+          git push --force origin HEAD:state
