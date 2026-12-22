@@ -5,7 +5,7 @@ from .models import Listing
 
 _CURRENCY = {"UAH": "грн", "USD": "дол.", "EUR": "євро"}
 # No Kyiv premises rent this cheaply in total, so such a price is per square metre.
-_PER_METRE_BELOW_UAH = 30
+_PER_METRE_BELOW = {"UAH": 30, "USD": 0.7, "EUR": 0.7}
 
 
 def _number(value: float) -> str:
@@ -17,7 +17,7 @@ def _price(listing: Listing) -> str:
     if not listing.price:
         return "вартість оренди не вказана"
     text = f"вартість оренди - {_number(round(listing.price))} {_CURRENCY.get(listing.currency, listing.currency)}"
-    if listing.currency == "UAH" and listing.area and listing.price / listing.area < _PER_METRE_BELOW_UAH:
+    if listing.area and listing.price / listing.area < _PER_METRE_BELOW.get(listing.currency, 0):
         text += " (ймовірно, за м²)"
     return text
 

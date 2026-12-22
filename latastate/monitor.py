@@ -1,4 +1,4 @@
-"""One run: read each city, keep what is new and matches, post it, remember it."""
+"""One run: read each site and city, keep what is new and matches, post it, remember it."""
 
 from collections import Counter
 from collections.abc import Callable
@@ -6,18 +6,20 @@ from datetime import datetime, timedelta
 
 from . import filters, message, telegram
 from .models import Listing
-from .sources import SourceError
+from .sources import Check, SourceError, Window
 from .store import Store
 
 _OVERLAP = timedelta(hours=6)  # re-read a little, in case an ad appears late in the search
 
 
-def pick_new(found: list[Listing], store: Store, settings: dict, now: datetime, baseline: bool) -> tuple[list[Listing], Counter]:
-    """Unseen listings worth posting. Everything else is recorded so it isn't looked at again."""
+def pick_new(found: list[Listing], pending: list[Listing], store: Store, settings: dict, now: datetime, baseline: bool) -> tuple[list[Listing], Counter]:
+    """Unseen listings worth posting, given those already waiting to be posted. Everything else is recorded so it isn't looked at again."""
     oldest = now - timedelta(days=settings["filters"]["max_age_days"])
-    fresh, outcome, batch_ids, batch_keys = [], Counter(), set(), set()
+    fresh, outcome = [], Counter()
+    batch_ids = {(item.source, item.id) for item in pending}
+    batch_keys = {item.property_key for item in pending} - {None}
     for listing in found:
-        if store.is_seen(listing) or (listing.source, listing.id) in batch_ids:
+        if store.is_seen(listing.source, listing.id) or (listing.source, listing.id) in batch_ids:
             outcome["already seen"] += 1
             continue
         batch_ids.add((listing.source, listing.id))
@@ -40,28 +42,31 @@ def pick_new(found: list[Listing], store: Store, settings: dict, now: datetime, 
     return fresh, outcome
 
 
-def run(settings: dict, store: Store, now: datetime, fetch: Callable, send: Callable[[str], None], log: Callable = print) -> bool:
-    """Returns False if any city could not be read."""
+def run(settings: dict, checks: list[Check], store: Store, now: datetime, send: Callable[[str], None], log: Callable = print) -> bool:
+    """Returns False if any site could not be read."""
     labels = {city["name"]: city["label"] for city in settings["cities"]}
-    max_age = timedelta(days=settings["filters"]["max_age_days"])
-    fresh, problems, checked, read = [], {}, [], 0
-    for city in settings["cities"]:
-        check = f"OLX {city['name']}"
-        last_ok = store.last_ok(check)
-        since = max(last_ok - _OVERLAP, now - max_age) if last_ok else now - max_age
-        try:
-            found = list(fetch(city, settings["filters"], since))
-        except SourceError as error:
-            log(f"{check}: FAILED, {error}")
-            problems[check] = str(error)
+    oldest = now - timedelta(days=settings["filters"]["max_age_days"])
+    fresh, problems, checked, read = [], {}, [], Counter()
+    for check in checks:
+        last_ok = store.last_ok(check.name)
+        if last_ok and now - last_ok < check.every:
             continue
-        new, outcome = pick_new(found, store, settings, now, baseline=last_ok is None)
-        log(f"{check}: {len(found)} read, {dict(outcome)}")
+        since = max(last_ok - _OVERLAP, oldest) if last_ok else oldest
+        try:
+            found = list(check.read(Window(since, oldest, store.is_seen)))
+        except SourceError as error:
+            log(f"{check.name}: FAILED, {error}")
+            problems[check.name] = str(error)
+            continue
+        # A site's first check only memorises what is already listed.
+        new, outcome = pick_new(found, fresh, store, settings, now, baseline=last_ok is None)
+        log(f"{check.name}: {len(found)} read, {dict(outcome)}")
         fresh += new
-        read += len(found)
+        read[check.source] += len(found)
         checked.append(check)
-    if checked and not read:  # one small town may have nothing, but not all of them
-        problems["OLX"] = "жодного оголошення в жодному місті"
+    for source in {check.source for check in checked}:
+        if not read[source]:  # one small town may have nothing, but not all of them
+            problems[source] = "жодного оголошення в жодному місті"
 
     texts = [message.render(listing, labels[listing.city]) for listing in fresh]
     for group in telegram.batches(texts, settings["telegram"]["single_message_limit"]):
@@ -71,7 +76,7 @@ def run(settings: dict, store: Store, now: datetime, fetch: Callable, send: Call
                 store.record(fresh[i], "sent", now)
     # Only now: if posting failed above, the next run has to read the same period again.
     for check in checked:
-        store.mark_ok(check, now)
+        store.mark_ok(check.name, now)
 
     newly_broken = {check: problem for check, problem in problems.items() if not store.is_broken(check)}
     if newly_broken:

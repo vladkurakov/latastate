@@ -1,41 +1,20 @@
 """Reads OLX search pages, which carry the listings as JSON for the site's own scripts."""
 
-import html
 import json
 import re
-import time
-import urllib.error
 import urllib.parse
-import urllib.request
 from collections.abc import Callable, Iterator
 from datetime import datetime
+from functools import partial
 
 from .. import extract
 from ..models import Listing
-from . import SourceError
+from . import Check, SourceError, Window
+from .web import download, plain
 
 NAME = "OLX"
 _BASE = "https://www.olx.ua/uk/nedvizhimost/kommercheskaya-nedvizhimost/arenda-kommercheskoy-nedvizhimosti/"
 _STATE = re.compile(r'__PRERENDERED_STATE__\s*=\s*("(?:[^"\\]|\\.)*")')
-_HEADERS = {
-    "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
-    "Accept-Language": "uk",
-}
-
-
-def download(url: str) -> str:
-    for attempt in range(3):
-        time.sleep(1.5 + attempt * 10)
-        try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers=_HEADERS), timeout=40) as response:
-                return response.read().decode("utf-8")
-        except urllib.error.HTTPError as error:
-            problem = f"HTTP {error.code}"
-            if error.code < 500 and error.code != 429:
-                break
-        except OSError as error:
-            problem = str(error)
-    raise SourceError(problem)
 
 
 def search_url(city: str, filters: dict, page: int) -> str:
@@ -58,7 +37,7 @@ def _param(ad: dict, key: str) -> float | None:
 
 
 def parse_ad(ad: dict) -> Listing:
-    description = html.unescape(re.sub(r"<[^>]+>", " ", ad.get("description") or ""))
+    description = plain(ad.get("description") or "")
     title = " ".join(ad["title"].split())
     text = f"{title}\n{description}"
     price = (ad.get("price") or {}).get("regularPrice") or {}
@@ -89,14 +68,18 @@ def parse_page(page: str) -> tuple[list[tuple[Listing, bool]], int]:
         raise SourceError(f"the listing data changed its shape: {error!r}") from error
 
 
-def fetch(city: dict, filters: dict, since: datetime, get: Callable[[str], str] = download) -> Iterator[Listing]:
-    """Listings of a city that were published or renewed after `since`."""
+def fetch(city: dict, filters: dict, window: Window, get: Callable[[str], str] = download) -> Iterator[Listing]:
     page = total = 1
     while page <= total:
         ads, total = parse_page(get(search_url(city["olx"], filters, page)))
         yield from (listing for listing, _ in ads if listing.city == city["name"])
         # Pages run from newest to oldest, except for promoted ads, which are mixed in.
         regular = [listing.refreshed for listing, promoted in ads if not promoted]
-        if regular and max(regular) < since:
+        if regular and max(regular) < window.since:
             return
         page += 1
+
+
+def checks(settings: dict) -> list[Check]:
+    return [Check(NAME, city["name"], partial(fetch, city, settings["filters"]))
+            for city in settings["cities"] if "olx" in city]

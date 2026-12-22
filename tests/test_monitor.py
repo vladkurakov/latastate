@@ -7,12 +7,11 @@ import pytest
 
 from latastate import filters, message, monitor, telegram
 from latastate.models import Listing
-from latastate.sources import SourceError, domria, olx
+from latastate.sources import Check, SourceError, Window, domria, olx
 from latastate.store import Store
 
 NOW = datetime(2026, 12, 22, 12, tzinfo=timezone.utc)
 SETTINGS = tomllib.loads((Path(__file__).parent.parent / "settings.toml").read_text(encoding="utf-8"))
-ONE_CITY = {**SETTINGS, "cities": SETTINGS["cities"][:1]}
 
 
 def listing(id="1", **fields):
@@ -37,17 +36,19 @@ def page(ads, total_pages=1):
 def world():
     """A monitor with a fake site and a fake group."""
     class World:
-        site, posts, store = [], [], Store(":memory:")
+        every = timedelta(0)
 
         def run(self, now=NOW):
-            def fetch(city, rules, since):
+            def read(window):
+                self.windows.append(window)
                 if isinstance(self.site, Exception):
                     raise self.site
                 return self.site
-            return monitor.run(ONE_CITY, self.store, now, fetch, self.posts.append, log=lambda *_: None)
+            checks = [Check("OLX", "Київ", read, self.every), *self.more]
+            return monitor.run(SETTINGS, checks, self.store, now, self.posts.append, log=lambda *_: None)
 
     result = World()
-    result.posts = []
+    result.site, result.posts, result.windows, result.more = [], [], [], []
     result.store = Store(":memory:")
     return result
 
@@ -81,6 +82,43 @@ def test_listings_are_retried_when_telegram_fails(world):
     world.posts = good
     world.run()
     assert len(world.posts) == 1
+
+
+def test_a_site_added_later_starts_silently(world):
+    world.site = [listing("1")]
+    world.run()
+    rieltor = [listing("10", source="Rieltor")]
+    world.more = [Check("LUN", "Київ", lambda window: rieltor)]
+    world.site.append(listing("2"))
+    world.run()
+    assert len(world.posts) == 1 and "https://olx/2" in world.posts[0]
+    rieltor.append(listing("11", source="Rieltor"))
+    world.run()
+    assert len(world.posts) == 2 and "Rieltor" in world.posts[1]
+
+
+def test_one_property_on_two_sites_is_posted_once(world):
+    lun = [listing("9", source="Rieltor")]
+    world.site, world.more = [listing("1")], [Check("LUN", "Київ", lambda window: lun)]
+    world.run()
+    world.site.append(listing("2", street="вул. Тестова", house="21Б"))
+    lun.append(listing("10", source="Rieltor", street="Тестова", house="21-б", area=75.3))
+    world.run()
+    assert len(world.posts) == 1
+
+
+def test_a_daily_site_is_skipped_until_the_next_day(world):
+    world.site, world.every = [listing("1")], timedelta(hours=20)
+    world.run()
+    world.run(NOW + timedelta(hours=3))
+    assert len(world.windows) == 1
+    world.run(NOW + timedelta(hours=24))
+    assert len(world.windows) == 2 and world.windows[1].since == NOW - timedelta(hours=6)
+
+
+def test_a_site_with_nothing_anywhere_is_reported(world):
+    assert not world.run()
+    assert "OLX" in world.posts[0]
 
 
 def test_broken_site_warns_once_and_again_after_recovery(world):
@@ -144,7 +182,8 @@ def test_olx_reads_pages_until_they_are_older_than_the_last_check():
         urls.append(url)
         return pages[len(urls) - 1]
 
-    found = olx.fetch({"name": "Київ", "olx": "kiev"}, SETTINGS["filters"], NOW - timedelta(days=1), get)
+    window = Window(NOW - timedelta(days=1), NOW - timedelta(days=7), lambda source, id: False)
+    found = olx.fetch({"name": "Київ", "olx": "kiev"}, SETTINGS["filters"], window, get)
     assert [item.id for item in found] == ["1", "3", "4"]
     assert len(urls) == 2 and "page=2" in urls[1]
 
