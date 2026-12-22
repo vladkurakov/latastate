@@ -22,7 +22,7 @@ def all_checks(settings: dict) -> list[Check]:
 def preview(settings: dict, now: datetime) -> bool:
     """Reads the live sites and prints some of what matches, posting and remembering nothing."""
     labels = {city["name"]: city["label"] for city in settings["cities"]}
-    window = Window(since=now - timedelta(days=1), is_posted=lambda source, id: False)
+    window = Window(since=now - timedelta(days=1), is_posted=lambda listing: False, is_known=lambda listing: False)
     ok = True
     for check in all_checks(settings):
         try:
@@ -47,6 +47,7 @@ def main() -> int:
     parser.add_argument("--preview", action="store_true", help="print current matches; post and save nothing")
     parser.add_argument("--check-telegram", action="store_true", help="test the token and group; post nothing")
     parser.add_argument("--ignore-quiet-hours", action="store_true")
+    parser.add_argument("--if-due", action="store_true", help="do nothing if the last of the check hours is already covered")
     parser.add_argument("--db", default="latastate.sqlite3")
     args = parser.parse_args()
     settings = tomllib.loads(_SETTINGS.read_text(encoding="utf-8"))
@@ -68,7 +69,11 @@ def main() -> int:
     if start <= now.hour < end and not args.ignore_quiet_hours:
         print(f"Quiet hours ({now:%H:%M}), nothing to do.")
         return 0
-    return 0 if monitor.run(settings, all_checks(settings), Store(args.db), now, bot.send) else 1
+    store = Store(args.db)
+    if args.if_due and not monitor.is_due(store, settings["check_hours"], now):
+        print("Already checked since the last check hour, nothing to do.")
+        return 0
+    return 0 if monitor.run(settings, all_checks(settings), store, now, bot.send) else 1
 
 
 if __name__ == "__main__":

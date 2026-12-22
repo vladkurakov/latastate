@@ -1,8 +1,12 @@
-# Checks the sites and posts new listings: 09:00, 12:00, 15:00, 18:00 and 21:00 Kyiv time.
+# Checks the sites and posts new listings at the check_hours in settings.toml.
+#
+# GitHub starts scheduled runs late or drops them, most of all on the hour, so
+# one start per check isn't enough. This starts every 10 minutes, and a run ends
+# within seconds unless a check is due.
 name: Monitor
 on:
   schedule:
-    - cron: "0 9,12,15,18,21 * * *"
+    - cron: "3-59/10 9-23 * * *"
       timezone: "Europe/Kyiv"
   workflow_dispatch:
 permissions:
@@ -27,14 +31,16 @@ jobs:
           if [ -n "$branch" ]; then
             git fetch --depth=1 origin state
             git show FETCH_HEAD:latastate.sqlite3 > state/latastate.sqlite3
+            cp state/latastate.sqlite3 "$RUNNER_TEMP/before.sqlite3"
           fi
       - name: Check the sites and post new listings
-        run: python -m latastate --db state/latastate.sqlite3
+        run: python -m latastate --db state/latastate.sqlite3 ${{ github.event_name == 'schedule' && '--if-due' || '' }}
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       - name: Save the memory of posted listings
         if: ${{ !cancelled() && hashFiles('state/latastate.sqlite3') != '' }}
         run: |
+          if cmp -s state/latastate.sqlite3 "$RUNNER_TEMP/before.sqlite3"; then exit 0; fi
           # One commit, replaced each time, so the repository doesn't grow.
           git switch --orphan state-new
           cp state/latastate.sqlite3 .

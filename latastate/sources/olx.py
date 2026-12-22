@@ -59,13 +59,12 @@ def parse_ad(ad: dict) -> Listing:
         price=price.get("value"), currency=price.get("currencyCode") or "UAH",
         district=path[2] if len(path) > 2 else None, street=street, house=house,
         created=datetime.fromisoformat(ad["createdTime"]),
-        refreshed=datetime.fromisoformat(ad["lastRefreshTime"]),
     )
 
 
 @dataclass
 class Page:
-    ads: list[tuple[Listing, bool]]  # (listing, is promoted)
+    ads: list[Listing]
     pages: int
     results: int  # may be more than the pages can show
 
@@ -76,13 +75,13 @@ def parse_page(page: str) -> Page:
         raise SourceError("the page has no listing data")
     try:
         results = json.loads(json.loads(match[1]))["listing"]["listing"]
-        ads = [(parse_ad(ad), bool(ad.get("isPromoted"))) for ad in results["ads"]]
-        return Page(ads, results["totalPages"], results["visibleElements"])
+        return Page([parse_ad(ad) for ad in results["ads"]], results["totalPages"], results["visibleElements"])
     except (KeyError, TypeError, ValueError) as error:
         raise SourceError(f"the listing data changed its shape: {error!r}") from error
 
 
 def fetch(city: dict, filters: dict, window: Window, get: Callable[[str], str] = download) -> Iterator[Listing]:
+    """Reads the whole search every time, since a new price doesn't move an ad to the front."""
     areas = [(filters["area_min"], filters["area_max"])]
     while areas:
         area = low, high = areas.pop()
@@ -90,15 +89,11 @@ def fetch(city: dict, filters: dict, window: Window, get: Callable[[str], str] =
         while number <= pages:
             page = parse_page(get(search_url(city["olx"], area, number)))
             pages = page.pages
-            if window.since is None and page.results > _MAX_RESULTS and high - low > 1:
+            if page.results > _MAX_RESULTS and high - low > 1:
                 middle = (low + high) // 2
                 areas += [(low, middle), (middle, high)]
                 break
-            yield from (listing for listing, _ in page.ads if listing.city == city["name"])
-            # Pages run from newest to oldest, except for promoted ads, which are mixed in.
-            regular = [listing.refreshed for listing, promoted in page.ads if not promoted]
-            if window.since and regular and max(regular) < window.since:
-                break
+            yield from (listing for listing in page.ads if listing.city == city["name"])
             number += 1
 
 

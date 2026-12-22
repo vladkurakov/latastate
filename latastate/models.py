@@ -20,7 +20,6 @@ class Listing:
     street: str | None = None
     house: str | None = None
     created: datetime | None = None
-    refreshed: datetime | None = None
 
     @property
     def text(self) -> str:

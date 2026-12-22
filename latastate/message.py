@@ -13,10 +13,14 @@ def _number(value: float) -> str:
     return text.replace(",", " ").replace(".", ",")
 
 
+def _money(price: float, currency: str) -> str:
+    return f"{_number(round(price))} {_CURRENCY.get(currency, currency)}"
+
+
 def _price(listing: Listing) -> str:
     if not listing.price:
         return "вартість оренди не вказана"
-    text = f"вартість оренди - {_number(round(listing.price))} {_CURRENCY.get(listing.currency, listing.currency)}"
+    text = f"вартість оренди - {_money(listing.price, listing.currency)}"
     if listing.area and listing.price / listing.area < _PER_METRE_BELOW.get(listing.currency, 0):
         text += " (ймовірно, за м²)"
     return text
@@ -42,7 +46,10 @@ def _power(listing: Listing) -> str:
     return "потужність не вказана" + (" (є 380 В)" if extract.three_phase(listing.text) else "")
 
 
-def render(listing: Listing, city_label: str) -> str:
+def render(listing: Listing, city_label: str, old_price: tuple[float, str] | None = None) -> str:
+    change = ""
+    if old_price:
+        change = "🔄 Змінилася ціна, було: " + (_money(*old_price) if old_price[0] else "не вказана") + "\n"
     area = f"{_number(listing.area)} м.кв" if listing.area else "площа не вказана"
     facts = ", ".join((city_label, _place(listing), area, _floor(listing), _price(listing), _power(listing)))
-    return f"🏢 {facts}\n{listing.source} · {listing.url}"
+    return f"{change}🏢 {facts}\n{listing.source} · {listing.url}"

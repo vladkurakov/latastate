@@ -69,12 +69,13 @@ def fetch(city: dict, window: Window, get: Callable[[str], str] = download) -> I
         for listing in ads:
             if listing.city != city["name"]:
                 continue
-            if window.is_posted(NAME, listing.id):
+            if window.is_known(listing):
                 yield listing
                 continue
+            # An older ad was looked at before and didn't match, unless it was posted and has a new price.
             # Dates have no time, so the whole day of the previous check is read again.
-            if window.since and listing.created.date() < window.since.astimezone(_KYIV).date():
-                pages = 0  # ads run from newest to oldest, so later pages are older still
+            old = window.since and listing.created.date() < window.since.astimezone(_KYIV).date()
+            if old and not window.is_posted(listing):
                 continue
             try:
                 add_details(listing, get(listing.url))
