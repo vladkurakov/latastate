@@ -4,6 +4,7 @@ import urllib.error
 import urllib.request
 
 _MAX_CHARS = 4096
+_RETRY_PAUSE = 5
 _PAUSE = 3.2  # a bot may post at most 20 messages a minute to a group
 
 
@@ -19,6 +20,7 @@ class Telegram:
     def _call(self, method: str, **params):
         request = urllib.request.Request(self._url + method, json.dumps(params).encode(),
                                          {"Content-Type": "application/json"})
+        problem = ""
         for _ in range(3):
             try:
                 with urllib.request.urlopen(request, timeout=30) as response:
@@ -28,10 +30,13 @@ class Telegram:
                 if error.code != 429:
                     # "from None": the original error would print the URL, which holds the token.
                     raise TelegramError(f"{method}: {error.code} {answer.get('description')}") from None
+                problem = "still rate limited"
                 time.sleep(answer.get("parameters", {}).get("retry_after", 30) + 1)
             except OSError as error:
-                raise TelegramError(f"{method}: {error}") from None
-        raise TelegramError(f"{method}: still rate limited")
+                # Trying again may post a message twice if only the answer was lost, but so would the next run.
+                problem = str(error)
+                time.sleep(_RETRY_PAUSE)
+        raise TelegramError(f"{method}: {problem}")
 
     def check(self) -> str:
         """Confirms the token and the group without posting anything."""
