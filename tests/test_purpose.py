@@ -77,6 +77,18 @@ def test_ads_in_an_office_section(text, expected):
     assert rejection(Listing("Rieltor", "1", "", "Київ", "", text, kind="Офіс")) == expected
 
 
+@pytest.mark.parametrize("text, expected", [
+    ("Офіс в самому центрі Києва.\nЗдається в оренду офіс загальною площею 130 м², на вул. Софіївській.", "office"),
+    ("Без комісії. Оренда офісного приміщення, 3 кабінети", "office"),
+    ("Здається фасадне приміщення під ресторан, кафе, магазин, офіс, тощо.", None),
+    ("Здам приміщення, робоча зона та офісна, під будь який вид діяльності", None),
+    ("Оренда офісного приміщення 90 м².\nПідійде під магазин.", None),
+    ("Приміщення з ремонтом, перший поверх. " + "Опис. " * 30 + "Поруч офіси.", None),
+])
+def test_agents_tick_every_kind_of_premises(text, expected):
+    assert rejection(Listing("Rieltor", "1", "", "Київ", "", text, kind="Торгівельне, Вільне, Послуги, Офіс")) == expected
+
+
 @pytest.mark.parametrize("title, expected", [
     ("Оренда робочого місця перукаря Київ Соломʼянский район 1200 грн день", "workplace"),
     ("Оренда Барберського Крісла", "workplace"),
@@ -92,3 +104,18 @@ def test_ads_in_an_office_section(text, expected):
 ])
 def test_workplaces(title, expected):
     assert rejection(Listing("OLX", "1", "", "Київ", title)) == expected
+
+
+@pytest.mark.parametrize("title, text, price, expected", [
+    ("Продаж приміщення 100 кв.м пр. Повітряних сил 74", "", 4737720, "sale"),
+    ("Продаж приміщення без комісійних", "Приміщення з орендарем", None, "sale"),
+    ("Продам фасад з орендарями", "", 8798623, "sale"),
+    ("Ірпінь, приміщення з ремонтом", "Продаж комерційного приміщення, можлива розстрочка", 5414537, "sale"),
+    ("Ірпінь, приміщення біля ринку", "З окремим входом", 4151145, "sale"),
+    ("Оренда та продаж, комерційне приміщення", "", 40000, None),
+    ("Оренда приміщення", "Можливий продаж", 40000, None),
+    ("Помещение под магазин, кафе, офис продаж", "", 45000, None),
+    ("Оренда магазину", "Оренда, ціну вказано помилково", 1800000, None),
+])
+def test_sales(title, text, price, expected):
+    assert rejection(Listing("OLX", "1", "", "Київ", title, text, area=100, price=price)) == expected

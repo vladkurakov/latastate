@@ -1,16 +1,21 @@
 # Checks the sites and posts new listings at the check_hours in settings.toml.
 #
 # GitHub starts scheduled runs late or drops them, most of all on the hour, so
-# one start per check isn't enough. This starts every 10 minutes, and a run ends
-# within seconds unless a check is due.
+# one start per check isn't enough. The schedule here asks for one every 10 minutes
+# and timer.yml adds one every 30. A run ends within seconds unless a check is due.
 name: Monitor
 on:
   schedule:
-    - cron: "3-59/10 9-23 * * *"
-      timezone: "Europe/Kyiv"
+    - cron: "3-59/10 6-21 * * *" # UTC; from 08:03 or 09:03 in Kyiv, depending on the season
   workflow_dispatch:
+    inputs:
+      if_due:
+        description: Only if a check is due
+        type: boolean
+        default: false
 permissions:
   contents: write # to save the memory of posted listings on the "state" branch
+  actions: write # to start the timer again if it stopped
 concurrency:
   group: monitor
 jobs:
@@ -34,7 +39,7 @@ jobs:
             cp state/latastate.sqlite3 "$RUNNER_TEMP/before.sqlite3"
           fi
       - name: Check the sites and post new listings
-        run: python -m latastate --db state/latastate.sqlite3 ${{ github.event_name == 'schedule' && '--if-due' || '' }}
+        run: python -m latastate --db state/latastate.sqlite3 ${{ (github.event_name == 'schedule' || inputs.if_due) && '--if-due' || '' }}
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       - name: Save the memory of posted listings
@@ -48,3 +53,11 @@ jobs:
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -qm "Listings posted by $(date -u +%FT%RZ)"
           git push --force origin HEAD:state
+      - name: Start the timer if it isn't running
+        if: ${{ always() }}
+        run: |
+          running=$(gh run list --workflow timer.yml --limit 20 --json status --jq 'map(select(.status != "completed")) | length')
+          if [ "$running" = 0 ]; then gh workflow run timer.yml --ref main; fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

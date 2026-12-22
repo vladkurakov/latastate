@@ -11,6 +11,7 @@ OLX · https://www.olx.ua/...
 
 It looks for places to open a shop or another business with customers. `latastate/purpose.py` leaves out:
 
+- premises for sale that were put in a rental section;
 - containers, storage units, garages, warehouses and workshops;
 - offices, unless the ad also offers them as a shop, café, salon or general-purpose premises;
 - a chair, desk or room in a business that is already working, and halls by the hour.
@@ -32,7 +33,7 @@ It keeps premises of 50 to 200 m² on the 1st floor or in a basement, with 21 kW
 
 Everything runs in GitHub Actions; nothing needs to be installed anywhere.
 
-- **Monitor** checks the sites at 09:00, 12:00, 15:00, 18:00 and 21:00 Kyiv time (`check_hours` in `settings.toml`). GitHub often starts scheduled runs late or skips them, so it is started every 10 minutes and ends within seconds when no check is due. You can also start a check by hand: Actions > Monitor > Run workflow.
+- **Monitor** checks the sites at 09:00, 12:00, 15:00, 18:00 and 21:00 Kyiv time (`check_hours` in `settings.toml`). GitHub starts scheduled runs late or not at all, so **Timer** also starts it every 30 minutes. A run ends within seconds when no check is due. You can also start a check by hand: Actions > Monitor > Run workflow.
 - **Check** runs the tests on every pull request, prints some of what currently matches on the live sites, and tests the bot token. It posts nothing.
 
 Every matching ad is posted once, and again if its price changes by more than 2%. LUN shows only the newest 20 or so ads per area, so a new price on an older one there goes unnoticed. The first run, and the first one after a site is added, posts everything that is currently listed. The memory of what was posted is a SQLite file on the `state` branch; deleting the branch posts everything again.
@@ -42,6 +43,8 @@ If a site can't be read, the group gets one warning and the run is marked as fai
 ## Setup
 
 Add the bot token as a [repository secret](../../settings/secrets/actions/new) named `TELEGRAM_BOT_TOKEN`. Never put it in the code.
+
+For the timer, create an [environment](../../settings/environments) named `timer` with a wait timer of 30 minutes. The first Monitor run starts it.
 
 Filters, cities, the group and quiet hours are in [`settings.toml`](settings.toml).
 

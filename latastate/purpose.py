@@ -15,7 +15,7 @@ _OFFICE = re.compile(r"оф[іи]с|office|коворк|coworking|regus", re.I)
 _SHOP = (r"(?<!нтернет-)(?<!нтернет )магазин|секонд|торг[оіи]|маркет|шоу.?рум|show.?room|салон|кафе|кав.?ярн|кофейн|ресторан|піцер|пицц?ер|\bбар\b"
          r"|пекарн|аптек|перукар|парикмахер|барбер|клін[іи]к|клиник|стоматолог|фітнес|фитнес|спортзал|спорт\w* зал|пвз")
 _ANY_USE = (r"вільн\w+ признач|свободн\w+ назнач|[уи]н[иі]версальн\w+ прим|торг\w+ (?:прим|помещ|площ)"
-            r"|(?:різн|разн|люб|будь-як)\w+ вид|(?:під|под) (?:люб|будь-як)\w+ (?:бізнес|бизнес)")
+            r"|(?:різн|разн|люб|будь[ -]?як)\w+ вид|(?:під|под) (?:люб|будь[ -]?як)\w+ (?:бізнес|бизнес)")
 # In a title, any of these means the premises suit more than an office or storage.
 _TITLE_OFFER = re.compile(rf"{_SHOP}|{_ANY_USE}|фасад|комерц|коммерч|послуг|услуг|медич|студ[іи]|їдальн|столов|відділенн|(?:під|под) б[іи]знес|садок|садоч|серв[іи]с", re.I)
 # A description names shops and cafés nearby too, so there they count only after "під", "для" and the like.
@@ -36,9 +36,26 @@ _WORKPLACE = re.compile(
     rf"|{_RENT}\W+(?:в оренду\W+|в аренду\W+)?(?:\w+\W+)?каб[іи]нет(?!н)|^\W*каб[іи]нет\w*\W+(?:\w+\W+)?(?:{_MASTER}|в оренду|в аренду)"
     rf"|погодинн|почасов", re.I)
 
+# Sellers also put sales in the rental sections. "Офіс продажів" is a use, not a sale.
+_SALE = re.compile(r"(?<!офіс )(?<!офис )(?<!відділ )(?<!отдел )(?<!центр )прода(?:ж(?!\w*\s+(?:мебл|аксес|товар))|м\b|[єюё]|ет)", re.I)
+_RENTAL = re.compile(r"оренд|аренд|зда[мєю]|сда[мюеё]", re.I)
+_SALE_PRICE_PER_METRE = {"UAH": 15000, "USD": 350, "EUR": 300}
+
+
+def _is_sale(listing: Listing) -> bool:
+    if _SALE.search(listing.title) and not _RENTAL.search(listing.title):
+        return True
+    # An ad may offer both, or mention a sale in passing. Then the price tells which of the two it is.
+    per_metre = (listing.price or 0) / (listing.area or 100)
+    if per_metre < _SALE_PRICE_PER_METRE.get(listing.currency, float("inf")):
+        return False
+    return bool(_SALE.search(listing.text) or not _RENTAL.search(listing.text))
+
 
 def rejection(listing: Listing) -> str | None:
-    """Why the premises can't hold a shop, or None. When in doubt, None."""
+    """Why the ad isn't a rental where a shop could open, or None. When in doubt, None."""
+    if _is_sale(listing):
+        return "sale"
     if _WORKPLACE.search(listing.title) and not re.search(r"\d\s+(?:робоч|рабоч)", listing.title):
         return "workplace"
     title = _STREET.sub("", listing.title)  # "вул. Складська" says nothing about the premises
@@ -47,10 +64,12 @@ def rejection(listing: Listing) -> str | None:
     storage = bool(kinds and kinds <= _STORAGE_KINDS or _STORAGE.search(main))
     # Sellers also put other premises in a site's office section, so the ad has to speak of one as well.
     in_office_section = kinds and kinds <= _OFFICE_KINDS | _STORAGE_KINDS and re.search(rf"{_OFFICE.pattern}|каб[іи]нет", listing.text, re.I)
-    office = bool(in_office_section or _OFFICE.search(main))
+    # Some sites give no title. Agents there tick every kind of premises, but open the text with what it is.
+    lead = title or _STREET.sub("", listing.description)[:150]
+    office = bool(in_office_section or _OFFICE.search(main or lead))
     if not (storage or office):
         return None
-    if _TITLE_OFFER.search(title or listing.description[:200]):  # some sites give no title
+    if _TITLE_OFFER.search(lead):
         return None
     if not (storage and _STORAGE.search(main)) and _TEXT_OFFER.search(listing.description):
         return None
