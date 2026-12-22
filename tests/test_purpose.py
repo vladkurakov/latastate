@@ -92,3 +92,18 @@ def test_ads_in_an_office_section(text, expected):
 ])
 def test_workplaces(title, expected):
     assert rejection(Listing("OLX", "1", "", "Київ", title)) == expected
+
+
+@pytest.mark.parametrize("title, text, price, expected", [
+    ("Продаж приміщення 100 кв.м пр. Повітряних сил 74", "", 4737720, "sale"),
+    ("Продаж приміщення без комісійних", "Приміщення з орендарем", None, "sale"),
+    ("Продам фасад з орендарями", "", 8798623, "sale"),
+    ("Ірпінь, приміщення з ремонтом", "Продаж комерційного приміщення, можлива розстрочка", 5414537, "sale"),
+    ("Ірпінь, приміщення біля ринку", "З окремим входом", 4151145, "sale"),
+    ("Оренда та продаж, комерційне приміщення", "", 40000, None),
+    ("Оренда приміщення", "Можливий продаж", 40000, None),
+    ("Помещение под магазин, кафе, офис продаж", "", 45000, None),
+    ("Оренда магазину", "Оренда, ціну вказано помилково", 1800000, None),
+])
+def test_sales(title, text, price, expected):
+    assert rejection(Listing("OLX", "1", "", "Київ", title, text, area=100, price=price)) == expected

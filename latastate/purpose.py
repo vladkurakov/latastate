@@ -36,9 +36,26 @@ _WORKPLACE = re.compile(
     rf"|{_RENT}\W+(?:в оренду\W+|в аренду\W+)?(?:\w+\W+)?каб[іи]нет(?!н)|^\W*каб[іи]нет\w*\W+(?:\w+\W+)?(?:{_MASTER}|в оренду|в аренду)"
     rf"|погодинн|почасов", re.I)
 
+# Sellers also put sales in the rental sections. "Офіс продажів" is a use, not a sale.
+_SALE = re.compile(r"(?<!офіс )(?<!офис )(?<!відділ )(?<!отдел )(?<!центр )прода(?:ж(?!\w*\s+(?:мебл|аксес|товар))|м\b|[єюё]|ет)", re.I)
+_RENTAL = re.compile(r"оренд|аренд|зда[мєю]|сда[мюеё]", re.I)
+_SALE_PRICE_PER_METRE = {"UAH": 15000, "USD": 350, "EUR": 300}
+
+
+def _is_sale(listing: Listing) -> bool:
+    if _SALE.search(listing.title) and not _RENTAL.search(listing.title):
+        return True
+    # An ad may offer both, or mention a sale in passing. Then the price tells which of the two it is.
+    per_metre = (listing.price or 0) / (listing.area or 100)
+    if per_metre < _SALE_PRICE_PER_METRE.get(listing.currency, float("inf")):
+        return False
+    return bool(_SALE.search(listing.text) or not _RENTAL.search(listing.text))
+
 
 def rejection(listing: Listing) -> str | None:
-    """Why the premises can't hold a shop, or None. When in doubt, None."""
+    """Why the ad isn't a rental where a shop could open, or None. When in doubt, None."""
+    if _is_sale(listing):
+        return "sale"
     if _WORKPLACE.search(listing.title) and not re.search(r"\d\s+(?:робоч|рабоч)", listing.title):
         return "workplace"
     title = _STREET.sub("", listing.title)  # "вул. Складська" says nothing about the premises

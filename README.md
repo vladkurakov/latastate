@@ -11,6 +11,7 @@ OLX · https://www.olx.ua/...
 
 It looks for places to open a shop or another business with customers. `latastate/purpose.py` leaves out:
 
+- premises for sale that were put in a rental section;
 - containers, storage units, garages, warehouses and workshops;
 - offices, unless the ad also offers them as a shop, café, salon or general-purpose premises;
 - a chair, desk or room in a business that is already working, and halls by the hour.
