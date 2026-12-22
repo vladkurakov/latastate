@@ -1,0 +1,33 @@
+name: Count
+on:
+  push:
+    branches: ["claude/**"]
+permissions:
+  contents: read
+jobs:
+  count:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        site: [olx, lun, bon, domik]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: |
+          python - <<'P'
+          import importlib, tomllib, time
+          from datetime import datetime, timezone
+          from latastate import monitor
+          from latastate.store import Store
+          s = tomllib.loads(open("settings.toml").read())
+          site = importlib.import_module("latastate.sources.${{ matrix.site }}")
+          sent = []
+          t = time.time()
+          ok = monitor.run(s, site.checks(s), Store("count.sqlite3"), datetime.now(timezone.utc), sent.append, lambda *a: print(*a, flush=True))
+          n = sum(m.count("🏢") for m in sent)
+          print("TOTAL", ok, n, "ads in", len(sent), "messages,", round(time.time() - t), "s, longest", max(map(len, sent)))
+          P

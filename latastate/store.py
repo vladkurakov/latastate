@@ -1,4 +1,4 @@
-"""SQLite memory of every listing already seen."""
+"""SQLite memory of every listing already posted."""
 
 import sqlite3
 from datetime import datetime
@@ -10,26 +10,24 @@ class Store:
     def __init__(self, path: str):
         self.db = sqlite3.connect(path)
         self.db.executescript("""
-            CREATE TABLE IF NOT EXISTS seen (
-                source TEXT, id TEXT, property_key TEXT, status TEXT, at TEXT,
+            CREATE TABLE IF NOT EXISTS posted (
+                source TEXT, id TEXT, property_key TEXT, at TEXT,
                 PRIMARY KEY (source, id));
-            CREATE INDEX IF NOT EXISTS seen_property ON seen (property_key);
+            CREATE INDEX IF NOT EXISTS posted_property ON posted (property_key);
             CREATE TABLE IF NOT EXISTS checks (name TEXT PRIMARY KEY, last_ok TEXT, broken INTEGER DEFAULT 0);
         """)
 
-    def is_seen(self, source: str, id: str) -> bool:
-        return self.db.execute(
-            "SELECT 1 FROM seen WHERE source = ? AND id = ?", (source, id)).fetchone() is not None
+    def is_posted(self, source: str, id: str) -> bool:
+        return self.db.execute("SELECT 1 FROM posted WHERE source = ? AND id = ?", (source, id)).fetchone() is not None
 
-    def is_same_property_sent(self, listing: Listing) -> bool:
-        key = listing.property_key
+    def is_property_posted(self, key: str | None) -> bool:
         return key is not None and self.db.execute(
-            "SELECT 1 FROM seen WHERE property_key = ? AND status IN ('sent', 'baseline')", (key,)).fetchone() is not None
+            "SELECT 1 FROM posted WHERE property_key = ?", (key,)).fetchone() is not None
 
-    def record(self, listing: Listing, status: str, now: datetime) -> None:
+    def record_posted(self, listings: list[Listing], now: datetime) -> None:
         with self.db:
-            self.db.execute("INSERT OR REPLACE INTO seen VALUES (?, ?, ?, ?, ?)",
-                            (listing.source, listing.id, listing.property_key, status, now.isoformat()))
+            self.db.executemany("INSERT INTO posted VALUES (?, ?, ?, ?)",
+                                [(item.source, item.id, item.property_key, now.isoformat()) for item in listings])
 
     def last_ok(self, name: str) -> datetime | None:
         row = self.db.execute("SELECT last_ok FROM checks WHERE name = ?", (name,)).fetchone()

@@ -47,9 +47,9 @@ def batches(texts: list[str], single_limit: int) -> list[list[int]]:
     """Groups message indexes: one each when there are few, otherwise as many as fit in a message."""
     if len(texts) <= single_limit:
         return [[i] for i in range(len(texts))]
-    groups, size = [[]], 0
+    groups, size = [], 0
     for i, text in enumerate(texts):
-        if groups[-1] and size + len(text) + 2 > _MAX_CHARS - 100:  # emoji count double for Telegram
+        if not groups or size + len(text) + 2 > _MAX_CHARS - 100:  # emoji count double for Telegram
             groups.append([])
             size = 0
         groups[-1].append(i)

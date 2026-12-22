@@ -6,19 +6,19 @@ on:
       timezone: "Europe/Kyiv"
   workflow_dispatch:
 permissions:
-  contents: write # to save the memory of seen listings on the "state" branch
+  contents: write # to save the memory of posted listings on the "state" branch
 concurrency:
   group: monitor
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 120 # the first run reads and posts everything
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - name: Load the memory of seen listings
+      - name: Load the memory of posted listings
         run: |
           mkdir state
           # An absent branch means a first run. Any other failure must stop here,
@@ -32,7 +32,7 @@ jobs:
         run: python -m latastate --db state/latastate.sqlite3
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-      - name: Save the memory of seen listings
+      - name: Save the memory of posted listings
         if: ${{ !cancelled() && hashFiles('state/latastate.sqlite3') != '' }}
         run: |
           # One commit, replaced each time, so the repository doesn't grow.
@@ -40,5 +40,5 @@ jobs:
           cp state/latastate.sqlite3 .
           git add -f latastate.sqlite3
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit -qm "Listings seen by $(date -u +%FT%RZ)"
+            commit -qm "Listings posted by $(date -u +%FT%RZ)"
           git push --force origin HEAD:state

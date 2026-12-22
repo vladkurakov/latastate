@@ -27,7 +27,7 @@ Everything runs in GitHub Actions; nothing needs to be installed anywhere.
 - **Monitor** runs at 09:00, 12:00, 15:00, 18:00 and 21:00 Kyiv time. You can also start it by hand: Actions > Monitor > Run workflow.
 - **Check** runs the tests on every pull request, prints some of what currently matches on the live sites, and tests the bot token. It posts nothing.
 
-The first run only remembers what is already listed, and so does the first run after a site is added. Later runs post what has appeared since. That memory is a SQLite file on the `state` branch; deleting the branch starts it over.
+Every matching ad is posted once. The first run, and the first one after a site is added, posts everything that is currently listed. The memory of what was posted is a SQLite file on the `state` branch; deleting the branch posts everything again.
 
 If a site can't be read, the group gets one warning and the run is marked as failed.
 

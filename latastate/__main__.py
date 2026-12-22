@@ -22,7 +22,7 @@ def all_checks(settings: dict) -> list[Check]:
 def preview(settings: dict, now: datetime) -> bool:
     """Reads the live sites and prints some of what matches, posting and remembering nothing."""
     labels = {city["name"]: city["label"] for city in settings["cities"]}
-    window = Window(since=now - timedelta(days=1), oldest=now - timedelta(days=1), is_seen=lambda source, id: False)
+    window = Window(since=now - timedelta(days=1), is_posted=lambda source, id: False)
     ok = True
     for check in all_checks(settings):
         try:

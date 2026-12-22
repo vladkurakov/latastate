@@ -9,7 +9,6 @@ area_max = 200
 floor_max = 1                     # 1st floor and anything below it
 power_min_kw = 21
 keep_unknown_power = true         # send listings that don't state the power, marked as such
-max_age_days = 7                  # older ads that were only renewed are not news
 
 [telegram]
 chat_id = -1005626102272          # the LataState group; useless without the bot token

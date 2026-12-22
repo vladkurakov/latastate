@@ -10,7 +10,7 @@ from latastate.sources import SourceError, Window, bon, domik, lun
 from latastate.sources.web import PageGone
 
 NOW = datetime(2026, 12, 22, 12, tzinfo=timezone.utc)
-WINDOW = Window(NOW - timedelta(days=1), NOW - timedelta(days=7), lambda source, id: id == "3")
+WINDOW = Window(NOW - timedelta(days=1), lambda source, id: id == "3")
 
 
 def lun_page(*ads, tail=""):
@@ -55,26 +55,38 @@ def test_bon():
         "https://bon.ua/nedvizhimost/arenda-komercheskoy-nedvizhimosti/kiev": "".join([
             bon_card(1, "офісне приміщення Київ, Дарницький, Дніпровська 26ж", "22.12.2026"),
             bon_card(2, "Здам магазин", "21.12.2026", price="1 200 $"),
-            bon_card(3, "Вже бачили", "21.12.2026"),
+            bon_card(3, "Вже надіслане", "21.12.2026"),
             bon_card(4, "Старе", "01.12.2026"),
             bon_card(5, "Інше місто", "22.12.2026", city="Вишгород"),
-            bon_card(6, "Щойно зняли", "22.12.2026")]),
+            bon_card(6, "Щойно зняли", "22.12.2026"),
+            '<a href="/nedvizhimost/arenda-komercheskoy-nedvizhimosti/kiev/page/2">2</a>']),
         "https://bon.ua/obyavlenie/1": '<div class="card-description"> Офіс 140 кв.м.<br>На першому поверсі </div>',
         "https://bon.ua/obyavlenie/2": '<div class="card-description">вул. Тестова, 5, площа 60 м2</div>',
     }
 
     def get(url):
         if url not in pages:
-            assert url.endswith("/6")  # nothing is fetched for seen, old or foreign ads
+            assert url.endswith("/6")  # nothing is fetched for posted, old or foreign ads
             raise PageGone("HTTP 410")
         return pages[url]
 
     ads = list(bon.fetch({"name": "Київ", "bon": "kiev"}, WINDOW, get))
-    assert [ad.id for ad in ads] == ["1", "2", "3", "4"]
+    assert [ad.id for ad in ads] == ["1", "2", "3"]
     first, second = ads[:2]
     assert (first.district, first.street, first.house, first.area, first.floor) == ("Дарницький", "Дніпровська", "26ж", 140, 1)
     assert (first.price, first.currency) == (30800, "UAH")
     assert (second.street, second.house, second.area, second.price, second.currency) == ("вул. Тестова", "5", 60, 1200, "USD")
+
+
+def test_bon_reads_every_page_the_first_time():
+    base = "https://bon.ua/nedvizhimost/arenda-komercheskoy-nedvizhimosti/kiev"
+    pages = {base: bon_card(1, "Магазин", "22.12.2026") + '<a href="/x/kiev/page/2">', base + "/page/2": bon_card(2, "Склад", "01.02.2024", price="")}
+
+    def get(url):
+        return pages.get(url, '<div class="card-description">Опис</div>')
+
+    ads = list(bon.fetch({"name": "Київ", "bon": "kiev"}, Window(None, lambda source, id: False), get))
+    assert [(ad.id, ad.price) for ad in ads] == [("1", 30800), ("2", None)]
 
 
 def domik_page(count, *ads):
