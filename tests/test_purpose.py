@@ -77,6 +77,18 @@ def test_ads_in_an_office_section(text, expected):
     assert rejection(Listing("Rieltor", "1", "", "Київ", "", text, kind="Офіс")) == expected
 
 
+@pytest.mark.parametrize("text, expected", [
+    ("Офіс в самому центрі Києва.\nЗдається в оренду офіс загальною площею 130 м², на вул. Софіївській.", "office"),
+    ("Без комісії. Оренда офісного приміщення, 3 кабінети", "office"),
+    ("Здається фасадне приміщення під ресторан, кафе, магазин, офіс, тощо.", None),
+    ("Здам приміщення, робоча зона та офісна, під будь який вид діяльності", None),
+    ("Оренда офісного приміщення 90 м².\nПідійде під магазин.", None),
+    ("Приміщення з ремонтом, перший поверх. " + "Опис. " * 30 + "Поруч офіси.", None),
+])
+def test_agents_tick_every_kind_of_premises(text, expected):
+    assert rejection(Listing("Rieltor", "1", "", "Київ", "", text, kind="Торгівельне, Вільне, Послуги, Офіс")) == expected
+
+
 @pytest.mark.parametrize("title, expected", [
     ("Оренда робочого місця перукаря Київ Соломʼянский район 1200 грн день", "workplace"),
     ("Оренда Барберського Крісла", "workplace"),
