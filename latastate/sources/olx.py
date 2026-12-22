@@ -16,6 +16,8 @@ from .web import download, plain
 NAME = "OLX"
 _BASE = "https://www.olx.ua/uk/nedvizhimost/kommercheskaya-nedvizhimost/arenda-kommercheskoy-nedvizhimosti/"
 _MAX_RESULTS = 1000  # OLX shows no more than this for one search
+# The site's sections that say what the premises are not; the rest are wanted.
+_SECTIONS = {3690: "Офіс", 3691: "Виробництво", 3693: "Склад"}
 _STATE = re.compile(r'__PRERENDERED_STATE__\s*=\s*("(?:[^"\\]|\\.)*")')
 
 
@@ -49,11 +51,16 @@ def parse_ad(ad: dict) -> Listing:
     price = (ad.get("price") or {}).get("regularPrice") or {}
     path = [part.strip() for part in (ad["location"].get("pathName") or "").split(",")]
     floor = _number(ad, "floor")
+    if floor is None and _param(ad, "comm_re_location") == "basement":
+        floor = 0
+    kind = _param(ad, "comm_re_object_type", "value")
+    if kind in (None, "Інший"):
+        kind = _SECTIONS.get((ad.get("category") or {}).get("id"))
     street, house = extract.address(text)
     return Listing(
         source=NAME, id=str(ad["id"]), url=ad["url"], city=ad["location"]["cityName"],
         title=title, description=description,
-        kind=_param(ad, "comm_re_object_type", "value") or "",
+        kind=kind or "",
         area=_number(ad, "total_area"),
         floor=int(floor) if floor is not None else extract.floor(text),
         price=price.get("value"), currency=price.get("currencyCode") or "UAH",

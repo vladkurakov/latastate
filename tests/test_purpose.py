@@ -1,7 +1,8 @@
 import pytest
 
+from latastate import extract
 from latastate.models import Listing
-from latastate.purpose import is_storage
+from latastate.purpose import rejection
 
 
 @pytest.mark.parametrize("title, kind, expected", [
@@ -17,22 +18,77 @@ from latastate.purpose import is_storage
     ("", "Склад, Виробництво", True),
     ("Оренда приміщення 80 м² з паркомісцем", "", False),
     ("Нежитлове приміщення, є комора", "", False),
-    ("Оренда офісно-складських приміщень", "Склад", False),
+    ("Оренда офісно-складських приміщень", "Склад", True),
     ("", "Торгівельне, Склад, Офіс", False),
     ("", "", False),
     ("Торгове приміщення, склад", "", False),
     ("Оренда торговельно-складського приміщення", "Склад", False),
-    ("Оренда приміщення 132 м² під склад, виробництво або офіс", "", False),
     ("Здам магазин 70 м², вул. Складська 5", "", False),
     ("Приміщення 90 м², Складська вул. 5", "", False),
     ("Оренда приміщення вул. Гаражна 3", "", False),
     ("Нежитлове приміщення 84 кв.м. в оренду", "", False),
     ("Приміщення в складі житлового комплексу, кафе", "", False),
 ])
-def test_is_storage(title, kind, expected):
-    assert is_storage(Listing("OLX", "1", "", "Київ", title, kind=kind)) == expected
+def test_storage(title, kind, expected):
+    assert (rejection(Listing("OLX", "1", "", "Київ", title, kind=kind)) is not None) == expected
 
 
 def test_a_warehouse_offered_for_any_business_is_kept():
     ad = Listing("Domik", "1", "", "Київ", "", "Чисте виробництво / шоурум / ательє 93м2", kind="Виробництво")
-    assert not is_storage(ad)
+    assert rejection(ad) is None
+
+
+SHOP_ON_THE_STREET = Listing(
+    "OLX", "943606654", "", "Київ",
+    "137м2 фасад ЖК Варшавський, сусіди Оксфорд Медікал, АНЦ, Львівські круасани, Zelena Lavka, Arabica coffee, кафе Варшавська на вугіллях, кафе Сорока",
+    "Оренда фасадного нежитлового приміщення на першому поверсі площею 137 м2 в ЖК Варшавський-1. Потужність 35 кВт.\n"
+    "Дуже гарний варіант під магазин, лабораторію, салон, зоомагазин, кафе, дитячу студію та будь-який бізнес.", floor=1, area=137)
+BASEMENT_WITH_WINDOWS = Listing(
+    "OLX", "912487020", "", "Київ", "Оренда комерція з ремонтом 115 кв. цоколь з вікнами Новобудова з бомбосховищем",
+    "Пропоную в оренду комерційне приміщення 115 кв м під офіс, торгове приміщення, кутове. Під спортзал, кавʼярню, магазин, склад, офіс, "
+    "майстерню. Новобудова. Цокольний поверх. Мокра точка. вікна.", area=115)
+
+
+@pytest.mark.parametrize("listing", [SHOP_ON_THE_STREET, BASEMENT_WITH_WINDOWS])
+def test_ads_the_group_called_ideal(listing):
+    assert rejection(listing) is None
+    assert extract.floor(listing.text) in (0, 1)
+
+
+@pytest.mark.parametrize("title, text, expected", [
+    ("Аренда офиса, пл. Спортивная, Шевченковский р-н", "Гнучкі керовані робочі простори класу А+. Кава, какао. Парковка для велосипедів", "office"),
+    ("Оренда офісу 80 м²", "Поруч метро, магазини та кафе.", "office"),
+    ("офісне приміщення Київ, Печерський, Інститутська 18А", "", "office"),
+    ("Оренда приміщення під офіс, склад", "", "storage"),
+    ("Оренда офісу 90 м²", "Підійде під салон краси або магазин", None),
+    ("Оренда фасадного приміщення, офіс", "", None),
+    ("Приміщення вільного призначення, офіс", "", None),
+])
+def test_offices(title, text, expected):
+    assert rejection(Listing("OLX", "1", "", "Київ", title, text)) == expected
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("NEO DECO HOUSE — офіс 110 м² у центрі Києва\nПоверх: 3-й", "office"),
+    ("Оренда комерційного приміщення. Можна під магазин.", None),
+    ("Приміщення 80 м² у житловому будинку", None),
+])
+def test_ads_in_an_office_section(text, expected):
+    assert rejection(Listing("Rieltor", "1", "", "Київ", "", text, kind="Офіс")) == expected
+
+
+@pytest.mark.parametrize("title, expected", [
+    ("Оренда робочого місця перукаря Київ Соломʼянский район 1200 грн день", "workplace"),
+    ("Оренда Барберського Крісла", "workplace"),
+    ("Кабінет косметолога в оренду.", "workplace"),
+    ("Место мастера маникюра в аренду", "workplace"),
+    ("Сдам кушетку к салоне", "workplace"),
+    ("Оренда місця для бровіста", "workplace"),
+    ("Погодинна оренда залів, танці, йога", "workplace"),
+    ("Приміщення 50 м² під салон краси чи кабінет лікаря", None),
+    ("Фасад! Вивеска, прохідне місце", None),
+    ("Оренда готової клініки, 3 кабінети", None),
+    ("Оренда салону краси з обладнанням", None),
+])
+def test_workplaces(title, expected):
+    assert rejection(Listing("OLX", "1", "", "Київ", title)) == expected
