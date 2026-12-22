@@ -1,0 +1,44 @@
+# Starts Monitor every half hour, because GitHub's own schedule doesn't do so reliably.
+#
+# The "timer" environment (Settings > Environments) makes each run wait 30 minutes,
+# which uses no machine. Then the run starts Monitor and the next Timer run.
+# Monitor starts the timer again if it ever stops. To stop it for good, disable
+# this workflow: Actions > Timer > "..." > Disable workflow.
+name: Timer
+on:
+  workflow_dispatch:
+permissions:
+  actions: write # to start Monitor and the next run
+concurrency:
+  group: timer # only one timer at a time
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: timer
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Make sure the timer waited
+        id: waited
+        run: |
+          # Without the wait, the runs would start each other nonstop.
+          started=$(gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID" --jq .run_started_at)
+          if [ $(( $(date +%s) - $(date -d "$started" +%s) )) -lt 300 ]; then
+            echo "::error::The timer environment has no wait timer. Set it to 30 minutes in Settings > Environments > timer."
+            exit 1
+          fi
+      - name: Start Monitor, except at night
+        run: |
+          if [ "$(TZ=Europe/Kyiv date +%-H)" -ge 9 ]; then
+            gh workflow run monitor.yml --ref main -f if_due=true
+          fi
+      - name: Start the next timer
+        if: ${{ !cancelled() && steps.waited.outcome == 'success' }}
+        run: |
+          for attempt in 1 2 3; do
+            gh workflow run timer.yml --ref main && exit 0
+            sleep 20
+          done
+          exit 1
