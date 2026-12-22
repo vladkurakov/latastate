@@ -1,4 +1,4 @@
-"""One run: read each site and city, post what matches and wasn't posted before, remember it."""
+"""One run: read each site and city, post what matches and is new or has a new price, remember it."""
 
 from collections import Counter
 from collections.abc import Callable
@@ -10,6 +10,16 @@ from .sources import Check, SourceError, Window
 from .store import Store
 
 _OVERLAP = timedelta(hours=6)  # re-read a little, in case an ad appears late in the search
+_RUN = "Monitor"  # the name under which the store remembers whole runs
+
+
+def is_due(store: Store, check_hours: list[int], now: datetime) -> bool:
+    """True if nothing has run since the last of the day's check hours. False before the first of them."""
+    passed = [hour for hour in check_hours if hour <= now.hour]
+    if not passed:
+        return False
+    last = store.last_ok(_RUN)
+    return last is None or last < now.replace(hour=max(passed), minute=0, second=0, microsecond=0)
 
 
 def pick_unposted(found: list[Listing], store: Store, rules: dict) -> tuple[list[Listing], Counter]:
@@ -20,8 +30,11 @@ def pick_unposted(found: list[Listing], store: Store, rules: dict) -> tuple[list
         ids.add(listing.id)
         key = listing.property_key
         reason = filters.rejection(listing, rules)
-        if store.is_posted(listing.source, listing.id):
+        if store.is_posted(listing) and (reason or not store.old_price(listing)):
             outcome["already posted"] += 1
+        elif store.is_posted(listing):
+            outcome["new price"] += 1
+            unposted.append(listing)
         elif reason:
             outcome[f"rejected: {reason}"] += 1
         elif key in keys or store.is_property_posted(key):
@@ -39,10 +52,10 @@ def run(settings: dict, checks: list[Check], store: Store, now: datetime, send: 
     problems, read = {}, Counter()
     for check in checks:
         last_ok = store.last_ok(check.name)
-        if last_ok and now - last_ok < check.every:
-            continue
+        window = Window(last_ok and last_ok - _OVERLAP, store.is_posted,
+                        lambda listing: store.is_posted(listing) and not store.old_price(listing))
         try:
-            found = list(check.read(Window(last_ok and last_ok - _OVERLAP, store.is_posted)))
+            found = list(check.read(window))
         except SourceError as error:
             log(f"{check.name}: FAILED, {error}")
             problems[check.name] = str(error)
@@ -50,10 +63,11 @@ def run(settings: dict, checks: list[Check], store: Store, now: datetime, send: 
         read[check.source] += len(found)
         listings, outcome = pick_unposted(found, store, settings["filters"])
         log(f"{check.name}: {len(found)} read, {dict(outcome)}")
-        texts = [message.render(listing, labels[listing.city]) for listing in listings]
+        texts = [message.render(listing, labels[listing.city], store.old_price(listing)) for listing in listings]
         for group in telegram.batches(texts, settings["telegram"]["single_message_limit"]):
             send("\n\n".join(texts[i] for i in group))
             store.record_posted([listings[i] for i in group], now)
+        store.fill_in_prices(found)
         # Only now: if posting failed above, the next run has to read the same period again.
         store.mark_ok(check.name, now)
     for source, count in read.items():
@@ -65,4 +79,5 @@ def run(settings: dict, checks: list[Check], store: Store, now: datetime, send: 
         send("⚠️ Не вдалося перевірити: " + "; ".join(f"{name} ({problem})" for name, problem in newly_broken.items()))
         for name in newly_broken:
             store.mark_broken(name)
+    store.mark_ok(_RUN, now)
     return not problems

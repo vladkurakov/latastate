@@ -2,7 +2,7 @@
 
 Ukrainian lookup for the real estate.
 
-Checks property sites for new commercial rentals in Kyiv, Irpin, Bucha, Vorzel, Brovary and Boryspil, and posts each new one to a Telegram group:
+Checks property sites for new commercial rentals in Kyiv, Irpin, Bucha, Vorzel, Brovary and Boryspil, and posts each new one to a Telegram group, and again when its price changes:
 
 ```
 🏢 м.Київ, вул. Прикладна, 44, 75 м.кв, 1-й поверх, вартість оренди - 1 500 дол., 25 кВт
@@ -19,17 +19,17 @@ It keeps premises of 50 to 200 m² on the 1st floor or in a basement, with 21 kW
 | Rieltor | live through LUN, because rieltor.ua blocks GitHub's servers |
 | LUN | live, every run |
 | BON | live, every run |
-| Domik | live, once a day |
+| Domik | live, every run |
 | DOM.RIA | invented sample data, used only in tests and previews, until there is an API key |
 
 ## How it runs
 
 Everything runs in GitHub Actions; nothing needs to be installed anywhere.
 
-- **Monitor** runs at 09:00, 12:00, 15:00, 18:00 and 21:00 Kyiv time. You can also start it by hand: Actions > Monitor > Run workflow.
+- **Monitor** checks the sites at 09:00, 12:00, 15:00, 18:00 and 21:00 Kyiv time (`check_hours` in `settings.toml`). GitHub often starts scheduled runs late or skips them, so it is started every 10 minutes and ends within seconds when no check is due. You can also start a check by hand: Actions > Monitor > Run workflow.
 - **Check** runs the tests on every pull request, prints some of what currently matches on the live sites, and tests the bot token. It posts nothing.
 
-Every matching ad is posted once. The first run, and the first one after a site is added, posts everything that is currently listed. The memory of what was posted is a SQLite file on the `state` branch; deleting the branch posts everything again.
+Every matching ad is posted once, and again if its price changes by more than 2%. LUN shows only the newest 20 or so ads per area, so a new price on an older one there goes unnoticed. The first run, and the first one after a site is added, posts everything that is currently listed. The memory of what was posted is a SQLite file on the `state` branch; deleting the branch posts everything again.
 
 If a site can't be read, the group gets one warning and the run is marked as failed.
 

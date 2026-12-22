@@ -1,6 +1,6 @@
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from ..models import Listing
 
@@ -12,8 +12,9 @@ class SourceError(Exception):
 @dataclass
 class Window:
     """What a run still needs from a site."""
-    since: datetime | None  # the previous check, with some overlap; None to read everything
-    is_posted: Callable[[str, str], bool]  # (source, id)
+    since: datetime | None  # the previous check, with some overlap; None on the first
+    is_posted: Callable[[Listing], bool]
+    is_known: Callable[[Listing], bool]  # already posted, with the same price
 
 
 @dataclass
@@ -22,7 +23,6 @@ class Check:
     source: str
     area: str
     read: Callable[[Window], Iterable[Listing]]
-    every: timedelta = timedelta(0)  # at most this often
 
     @property
     def name(self) -> str:

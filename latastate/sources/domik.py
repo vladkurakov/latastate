@@ -1,7 +1,7 @@
 """Reads Domik.ua, whose search pages carry the listings as JSON.
 
 The site gets about one new commercial ad a day and can't be read newest first,
-so every page of the Kyiv region is read, but only once a day.
+so every page of the Kyiv region is read each time.
 """
 
 import html
@@ -10,7 +10,7 @@ import math
 import re
 from collections.abc import Callable, Iterator
 from dataclasses import replace
-from datetime import datetime, timedelta
+from datetime import datetime
 from functools import partial
 
 from .. import extract
@@ -91,5 +91,4 @@ def fetch(category: str, cities: set[str], window: Window, get: Callable[[str], 
 
 def checks(settings: dict) -> list[Check]:
     cities = {city["name"] for city in settings["cities"]}
-    return [Check(NAME, area, partial(fetch, category, cities), every=timedelta(hours=20))
-            for category, area in _CATEGORIES.items()]
+    return [Check(NAME, area, partial(fetch, category, cities)) for category, area in _CATEGORIES.items()]

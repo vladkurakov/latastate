@@ -1,6 +1,7 @@
 # Everything you may want to change without touching the code.
 
 timezone = "Europe/Kyiv"
+check_hours = [9, 12, 15, 18, 21] # each check starts within minutes of these, if GitHub is on time
 quiet_hours = [0, 6]              # no messages from 00:00 to 06:00
 
 [filters]

@@ -1,5 +1,6 @@
 import json
 import re
+import sqlite3
 import tomllib
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -15,14 +16,19 @@ NOW = datetime(2026, 12, 22, 12, tzinfo=timezone.utc)
 SETTINGS = tomllib.loads((Path(__file__).parent.parent / "settings.toml").read_text(encoding="utf-8"))
 
 
+
+def NEVER(listing):
+    return False
+
+
 def listing(id="1", **fields):
     return Listing(**{"source": "OLX", "id": id, "url": f"https://olx/{id}", "city": "Київ", "title": "Оренда",
-                      "area": 75, "floor": 1, "price": 60000, "created": NOW, "refreshed": NOW, **fields})
+                      "area": 75, "floor": 1, "price": 60000, "created": NOW, **fields})
 
 
-def ad(id=1, city="Київ", params=(("floor", "1"), ("total_area", "130")), refreshed="2026-12-22T11:07:12+02:00", promoted=False):
+def ad(id=1, city="Київ", params=(("floor", "1"), ("total_area", "130"))):
     return {"id": id, "title": "Оренда,  Видубичі", "description": "Світло 30 кВт<br />вул. Тестова, 5", "url": f"https://olx/{id}",
-            "createdTime": "2026-12-22T11:00:00+02:00", "lastRefreshTime": refreshed, "isPromoted": promoted,
+            "createdTime": "2026-12-22T11:00:00+02:00", 
             "params": [{"key": k, "normalizedValue": v} for k, v in params],
             "price": {"regularPrice": {"value": 60000, "currencyCode": "UAH"}},
             "location": {"cityName": city, "pathName": f"Київська область, {city}, Печерський"}}
@@ -37,7 +43,6 @@ def page(ads, total_pages=1, results=3):
 def world():
     """A monitor with a fake site and a fake group."""
     class World:
-        every = timedelta(0)
         fail_after = None
 
         def send(self, text):
@@ -51,7 +56,7 @@ def world():
                 if isinstance(self.site, Exception):
                     raise self.site
                 return self.site
-            checks = [Check("OLX", "Київ", read, self.every), *self.more]
+            checks = [Check("OLX", "Київ", read), *self.more]
             return monitor.run(SETTINGS, checks, self.store, now, self.send, log=lambda *_: None)
 
     result = World()
@@ -100,13 +105,59 @@ def test_one_property_on_two_sites_is_posted_once(world):
     assert len(world.posts) == 3
 
 
-def test_a_daily_site_is_skipped_until_the_next_day(world):
-    world.site, world.every = [listing("1")], timedelta(hours=20)
+def test_a_new_price_is_posted_with_the_old_one(world):
+    world.site = [listing("1", price=60000), listing("2", price=None)]
     world.run()
-    world.run(NOW + timedelta(hours=3))
-    assert len(world.windows) == 1
-    world.run(NOW + timedelta(hours=24))
-    assert len(world.windows) == 2 and world.windows[1].since == NOW - timedelta(hours=6)
+    world.site = [listing("1", price=60900), listing("2", price=None)]  # a rate-sized drift
+    world.run()
+    assert len(world.posts) == 2
+    world.site = [listing("1", price=50000), listing("2", price=900, currency="USD")]
+    world.run()
+    world.run()
+    assert len(world.posts) == 4
+    assert "було: 60 000 грн\n" in world.posts[2] and "вартість оренди - 50 000 грн" in world.posts[2]
+    assert "було: не вказана\n" in world.posts[3]
+
+
+def test_a_new_price_on_an_ad_that_no_longer_matches_is_not_posted(world):
+    world.site = [listing("1")]
+    world.run()
+    world.site = [listing("1", price=90000, floor=5)]
+    world.run()
+    assert len(world.posts) == 1
+
+
+def test_ads_posted_before_prices_were_remembered(tmp_path, world):
+    path = str(tmp_path / "old.sqlite3")
+    old = sqlite3.connect(path)
+    old.execute("CREATE TABLE posted (source TEXT, id TEXT, property_key TEXT, at TEXT, PRIMARY KEY (source, id))")
+    old.execute("INSERT INTO posted VALUES ('OLX', '1', NULL, '2026-12-22')")
+    old.commit()
+    old.close()
+    world.store, world.site = Store(path), [listing("1", price=60000)]
+    world.run()
+    assert world.posts == []
+    world.site = [listing("1", price=70000)]
+    world.run()
+    assert len(world.posts) == 1
+
+
+def test_a_check_is_due_once_after_each_check_hour(world):
+    hours, at = [9, 12, 15], lambda hour, minute=0: NOW.replace(hour=hour, minute=minute)
+    world.site = [listing("1")]
+    assert not monitor.is_due(world.store, hours, at(8))
+    assert monitor.is_due(world.store, hours, at(9, 3))
+    world.run(at(9, 3))
+    assert not monitor.is_due(world.store, hours, at(11, 59))
+    assert monitor.is_due(world.store, hours, at(14, 50))
+    assert monitor.is_due(world.store, hours, at(9) + timedelta(days=1))
+
+
+def test_a_run_that_could_not_post_is_repeated(world):
+    world.site, world.fail_after = [listing("1")], 0
+    with pytest.raises(telegram.TelegramError):
+        world.run()
+    assert monitor.is_due(world.store, [9], NOW)
 
 
 def test_a_site_with_nothing_anywhere_is_reported(world):
@@ -159,34 +210,31 @@ def test_many_listings_are_combined():
 
 
 def test_olx_ad():
-    parsed, promoted = olx.parse_page(page([ad(promoted=True)])).ads[0]
-    assert promoted
+    parsed = olx.parse_page(page([ad()])).ads[0]
     assert (parsed.title, parsed.area, parsed.floor, parsed.price, parsed.district) == ("Оренда, Видубичі", 130, 1, 60000, "Печерський")
     assert (parsed.street, parsed.house) == ("вул. Тестова", "5")
-    assert olx.parse_page(page([ad(params=())])).ads[0][0].floor is None
+    assert olx.parse_page(page([ad(params=())])).ads[0].floor is None
 
 
-def test_olx_reads_pages_until_they_are_older_than_the_last_check():
-    old = "2026-12-01T10:00:00+02:00"
-    pages = [page([ad(1), ad(2, city="Буча")], 3), page([ad(3, refreshed=old), ad(4, promoted=True)], 3), page([ad(5)], 3)]
+def test_olx_reads_every_page():
+    pages = [page([ad(1), ad(2, city="Буча")], 2), page([ad(3)], 2)]
     urls = []
 
     def get(url):
         urls.append(url)
         return pages[len(urls) - 1]
 
-    window = Window(NOW - timedelta(days=1), lambda source, id: False)
-    found = olx.fetch({"name": "Київ", "olx": "kiev"}, SETTINGS["filters"], window, get)
-    assert [item.id for item in found] == ["1", "3", "4"]
+    found = olx.fetch({"name": "Київ", "olx": "kiev"}, SETTINGS["filters"], Window(NOW, NEVER, NEVER), get)
+    assert [item.id for item in found] == ["1", "3"]
     assert len(urls) == 2 and "page=2" in urls[1]
 
 
-def test_olx_splits_a_first_search_that_is_too_long_to_show():
+def test_olx_splits_a_search_that_is_too_long_to_show():
     def get(url):
         low, high = map(int, re.findall(r"%5D=(\d+)", url))
         return page([ad(low), ad(high)], results=1500 if high - low > 100 else 3)
 
-    window = Window(None, lambda source, id: False)
+    window = Window(None, NEVER, NEVER)
     found = olx.fetch({"name": "Київ", "olx": "kiev"}, SETTINGS["filters"], window, get)
     assert {item.id for item in found} == {"50", "125", "200"}
 
