@@ -1,4 +1,4 @@
-from . import extract
+from . import extract, purpose
 from .models import Listing
 
 
@@ -8,6 +8,8 @@ def rejection(listing: Listing, rules: dict) -> str | None:
         return "area"
     if listing.floor is not None and listing.floor > rules["floor_max"]:
         return "floor"
+    if purpose.is_storage(listing):
+        return "storage"
     power = extract.power_kw(listing.text)
     if power is None:
         return None if rules["keep_unknown_power"] else "power not stated"

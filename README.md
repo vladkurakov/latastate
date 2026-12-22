@@ -9,6 +9,8 @@ Checks property sites for new commercial rentals in Kyiv, Irpin, Bucha, Vorzel, 
 OLX · https://www.olx.ua/...
 ```
 
+It looks for places to open a shop or another business with customers. Containers, storage units, garages, warehouses and workshops are left out, unless the ad also offers them for trade, an office or the like (`latastate/purpose.py`).
+
 It keeps premises of 50 to 200 m² on the 1st floor or in a basement, with 21 kW or more. Listings that don't state the floor or the power are sent too, and say so.
 
 | Site | Status |

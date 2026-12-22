@@ -123,3 +123,8 @@ def test_domik_category_without_ads():
 def test_layout_change_is_reported(site):
     with pytest.raises(SourceError):
         site.parse_page("<html>Just a moment...</html>")
+
+
+def test_domik_marks_ads_from_its_warehouse_category():
+    page = domik_page(1, domik_ad(1, "Київ, Драгоманова вул., 44А"))
+    assert [ad.kind for ad in domik.fetch("sklad", {"Київ"}, WINDOW, lambda url: page)] == ["склад"]

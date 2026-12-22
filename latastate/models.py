@@ -11,6 +11,7 @@ class Listing:
     city: str
     title: str
     description: str = ""
+    kind: str = ""  # the type of premises in the site's own words, comma-separated
     area: float | None = None
     floor: int | None = None  # 0 or below means basement
     price: float | None = None
