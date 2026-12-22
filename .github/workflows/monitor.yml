@@ -6,8 +6,7 @@
 name: Monitor
 on:
   schedule:
-    - cron: "3-59/10 9-23 * * *"
-      timezone: "Europe/Kyiv"
+    - cron: "3-59/10 6-21 * * *" # UTC; from 08:03 or 09:03 in Kyiv, depending on the season
   workflow_dispatch:
 permissions:
   contents: write # to save the memory of posted listings on the "state" branch
