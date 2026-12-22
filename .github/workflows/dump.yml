@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        site: [olx, lun, bon, domik, pages]
+        site: [olx]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7

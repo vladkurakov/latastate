@@ -26,8 +26,8 @@ if mod:
     orig = mod.parse_ad
     def parse(ad):
         r = orig(ad)
-        if name == "olx": extra[r.id] = {p["key"]: p.get("value") for p in ad["params"]}
-        else: extra[r.id] = {k: (mask(v) if isinstance(v, str) else v) for k, v in ad.items() if k not in ("text", "images", "photos")}
+        if name == "olx": extra[r.id] = {p["key"]: p.get("value") for p in ad["params"]} | {"category": (ad.get("category") or {}).get("id")}
+        else: extra[r.id] = {}
         return r
     mod.parse_ad = parse
 out, ids = [], set()
