@@ -1,3 +1,4 @@
+import re
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -29,5 +30,6 @@ class Listing:
         """Identifies the premises across ads and sites, when the address is exact enough."""
         if not (self.street and self.house and self.area):
             return None
-        street = self.street.split(" ", 1)[-1]  # without "вул.", which not every ad has
-        return "|".join((self.city, street, self.house, str(round(self.area)))).lower()
+        street = re.sub(r"^\w+\. ", "", self.street)  # without "вул.", which not every ad has
+        house = re.sub(r"[\s-]", "", self.house)
+        return "|".join((self.city, street, house, str(round(self.area)))).lower()

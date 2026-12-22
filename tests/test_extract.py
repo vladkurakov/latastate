@@ -55,3 +55,27 @@ def test_floor(text, expected):
 ])
 def test_address(text, expected):
     assert extract.address(text) == expected
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("Оренда сучасного офісу 240 кв.м.з меблями (від 150 кв.м.)", 240),
+    ("Зал 208м2. Загальна площа приміщення - 250,5 м²", 250.5),
+    ("здається 34,4 м 2", 34.4),
+    ("ангар 1 200 м²", 1200),
+    ("500 грн. кв.м, метро 200 метрів", None),
+])
+def test_area(text, expected):
+    assert extract.area(text) == expected
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("Гетьмана Павла Скоропадського вул. (Толстого), 11/61", ("вул. Гетьмана Павла Скоропадського", "11/61")),
+    ("Урлівська вул., 21-Б", ("вул. Урлівська", "21-Б")),
+    ("Тараса Шевченка бул.", ("бул. Тараса Шевченка", None)),
+    ("Кловський узвіз, 6", ("Кловський узвіз", "6")),
+    ("вулиця Юлії Здановської, 81-Б", ("вул. Юлії Здановської", "81-Б")),
+    ("Франка вул., Будинок 1", ("вул. Франка", None)),
+    (", ", (None, None)),
+])
+def test_listed_address(text, expected):
+    assert extract.listed_address(text) == expected

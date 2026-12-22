@@ -15,34 +15,61 @@ max_age_days = 7                  # older ads that were only renewed are not new
 chat_id = -1005626102272          # the LataState group; useless without the bot token
 single_message_limit = 15         # above this, listings are combined into a few messages
 
-# To add a city: copy a block, set its name as OLX shows it, and the city part
-# of its OLX address (olx.ua/uk/nedvizhimost/.../arenda-.../<olx>/).
+# To add a city: copy a block, set its name as the sites show it, and the last part
+# of its address on each site. Leave a site out if it has no page for the city.
+#   olx: olx.ua/uk/nedvizhimost/kommercheskaya-nedvizhimost/arenda-kommercheskoy-nedvizhimosti/<olx>/
+#   lun: lun.ua/rent/kyiv/<lun>, several pages because LUN shows only the newest 20 or so on each
+#   bon: bon.ua/nedvizhimost/arenda-komercheskoy-nedvizhimosti/<bon>
+# Domik needs nothing here: it is read for the whole Kyiv region.
 [[cities]]
 name = "Київ"
 label = "м.Київ"
 olx = "kiev"
+lun = [
+    "commercial",
+    "commercial-holosiivskyi-district",
+    "commercial-darnytskyi-district",
+    "commercial-pecherskyi-district",
+    "commercial-shevchenkivskyi-district",
+    "commercial-podilskyi-district",
+    "commercial-solomianskyi-district",
+    "commercial-dniprovskyi-district",
+    "commercial-obolonskyi-district",
+    "commercial-sviatoshynskyi-district",
+    "commercial-desnianskyi-district",
+]
+bon = "kiev"
 
 [[cities]]
 name = "Ірпінь"
 label = "м.Ірпінь"
 olx = "irpen"
+lun = ["commercial-irpin"]
+bon = "irpen"
 
 [[cities]]
 name = "Буча"
 label = "м.Буча"
 olx = "bucha"
+lun = ["commercial-bucha"]
+bon = "bucha"
 
 [[cities]]
 name = "Ворзель"
 label = "с.Ворзель"
 olx = "vorzel"
+lun = ["commercial-vorzel"]
 
 [[cities]]
 name = "Бровари"
 label = "м.Бровари"
 olx = "brovary"
+lun = ["commercial-brovary"]
+bon = "brovaryi"
 
 [[cities]]
 name = "Бориспіль"
 label = "м.Бориспіль"
 olx = "borispol"
+lun = ["commercial-boryspil"]
+bon = "borispol"

@@ -17,9 +17,9 @@ class Store:
             CREATE TABLE IF NOT EXISTS checks (name TEXT PRIMARY KEY, last_ok TEXT, broken INTEGER DEFAULT 0);
         """)
 
-    def is_seen(self, listing: Listing) -> bool:
+    def is_seen(self, source: str, id: str) -> bool:
         return self.db.execute(
-            "SELECT 1 FROM seen WHERE source = ? AND id = ?", (listing.source, listing.id)).fetchone() is not None
+            "SELECT 1 FROM seen WHERE source = ? AND id = ?", (source, id)).fetchone() is not None
 
     def is_same_property_sent(self, listing: Listing) -> bool:
         key = listing.property_key

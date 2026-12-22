@@ -46,7 +46,7 @@ _HOUSE = r"(?:\s*,?\s*(?:буд\.?|дом|д\.|№)?\s*(\d{1,3}(?:/\d{1,3})?(?:\
 _KINDS = [
     (r"вулиц[яію]|вул\.?|улиц[аеы]|ул\.?", "вул."),
     (r"проспект[іу]?|просп\.?|пр-т\.?", "просп."),
-    (r"бульвар[іу]?|бульв\.?|б-р\.?", "бул."),
+    (r"бульвар[іу]?|бульв\.?|бул\.|б-р\.?", "бул."),
     (r"провулок|провулку|пров\.?|переулок|пер\.", "пров."),
     (r"площ[аі]|пл\.", "пл."),
     (r"набережн[аій]+|наб\.", "наб."),
@@ -62,6 +62,35 @@ _BARE = re.compile(rf"(?<![\w-])([А-ЯІЇЄҐ][а-яіїєґ'’ʼ-]+(?:ськ
 def _nominative(street: str) -> str:
     """"на вул. Рейтарській" -> "Рейтарська"."""
     return re.sub(r"(ськ|цьк|зьк|н)ій$", r"\1а", street)
+
+
+_AREA = r"(\d{1,3}(?:[ \u00a0]\d{3})+|\d+)(?:[.,](\d+))?\s*(?:м2|м²|м\s2\b|м\.?\s?кв|кв\.?\s?м)"
+_LABELLED_AREA = re.compile(r"площ\w*[^\d\n]{0,25}" + _AREA, re.I)
+_ANY_AREA = re.compile(r"(?<![\d.,])" + _AREA, re.I)
+
+
+def area(text: str) -> float | None:
+    """The first area the ad gives, preferring one called an area ("площа")."""
+    m = _LABELLED_AREA.search(text) or _ANY_AREA.search(text)
+    if not m:
+        return None
+    whole = "".join(m[1].split())
+    return float(f"{whole}.{m[2] or 0}")
+
+
+_KIND_LAST = [(re.compile(rf"\s+(?i:{kind})$"), label) for kind, label in _KINDS]
+
+
+def listed_address(text: str) -> tuple[str | None, str | None]:
+    """Splits "Ділова вул. (Димитрова), 2", the way LUN and Domik write addresses."""
+    street, _, rest = re.sub(r"\s*\([^)]*\)", "", text).partition(",")
+    street = re.sub(r"^вулиця\s+", "вул. ", street.strip())
+    for rx, label in _KIND_LAST:
+        if rx.search(street):
+            street = f"{label} {rx.sub('', street)}"
+            break
+    house = re.match(r"\s*(\d+\s?-?[а-яіїєґА-ЯІЇЄҐ]?(?:/\d+)?)(?![а-яіїєґА-ЯІЇЄҐ\d])", rest)
+    return street or None, house[1] if house else None
 
 
 def address(text: str) -> tuple[str | None, str | None]:

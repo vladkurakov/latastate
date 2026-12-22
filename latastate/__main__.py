@@ -7,27 +7,33 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from . import filters, message, monitor
-from .sources import SourceError, domria, olx
+from .sources import Check, SourceError, Window, bon, domik, domria, lun, olx
 from .store import Store
 from .telegram import Telegram
 
 _SETTINGS = Path(__file__).parent.parent / "settings.toml"
+_PREVIEW_LINES = 10
+
+
+def all_checks(settings: dict) -> list[Check]:
+    return [check for site in (olx, lun, bon, domik) for check in site.checks(settings)]
 
 
 def preview(settings: dict, now: datetime) -> bool:
-    """Reads the live site and prints what matches, posting and remembering nothing."""
+    """Reads the live sites and prints some of what matches, posting and remembering nothing."""
     labels = {city["name"]: city["label"] for city in settings["cities"]}
+    window = Window(since=now - timedelta(days=1), oldest=now - timedelta(days=1), is_seen=lambda source, id: False)
     ok = True
-    for city in settings["cities"]:
+    for check in all_checks(settings):
         try:
-            ads = list(olx.fetch(city, settings["filters"], since=now - timedelta(days=1)))
+            ads = list(check.read(window))
         except SourceError as error:
-            print(f"== OLX {city['name']}: FAILED, {error}")
+            print(f"== {check.name}: FAILED, {error}")
             ok = False
             continue
         matching = [a for a in ads if not filters.rejection(a, settings["filters"])]
-        print(f"== OLX {city['name']}: {len(ads)} read, {len(matching)} match")
-        for listing in matching:
+        print(f"== {check.name}: {len(ads)} read, {len(matching)} match")
+        for listing in matching[:_PREVIEW_LINES]:
             print(message.render(listing, labels[listing.city]))
     print("== DOM.RIA (invented samples, never posted)")
     for listing in domria.sample():
@@ -62,7 +68,7 @@ def main() -> int:
     if start <= now.hour < end and not args.ignore_quiet_hours:
         print(f"Quiet hours ({now:%H:%M}), nothing to do.")
         return 0
-    return 0 if monitor.run(settings, Store(args.db), now, olx.fetch, bot.send) else 1
+    return 0 if monitor.run(settings, all_checks(settings), Store(args.db), now, bot.send) else 1
 
 
 if __name__ == "__main__":
