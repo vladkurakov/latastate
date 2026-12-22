@@ -2,7 +2,7 @@ import argparse
 import os
 import sys
 import tomllib
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -14,20 +14,19 @@ from .telegram import Telegram
 _SETTINGS = Path(__file__).parent.parent / "settings.toml"
 
 
-def preview(settings: dict) -> bool:
+def preview(settings: dict, now: datetime) -> bool:
     """Reads the live site and prints what matches, posting and remembering nothing."""
     labels = {city["name"]: city["label"] for city in settings["cities"]}
     ok = True
     for city in settings["cities"]:
-        page = olx.search_url(city["olx"], settings["filters"], 1)
         try:
-            ads = [listing for listing, _ in olx.parse_page(olx.download(page))[0]]
+            ads = list(olx.fetch(city, settings["filters"], since=now - timedelta(days=1)))
         except SourceError as error:
             print(f"== OLX {city['name']}: FAILED, {error}")
             ok = False
             continue
-        matching = [a for a in ads if a.city == city["name"] and not filters.rejection(a, settings["filters"])]
-        print(f"== OLX {city['name']}: {len(ads)} on the first page, {len(matching)} match")
+        matching = [a for a in ads if not filters.rejection(a, settings["filters"])]
+        print(f"== OLX {city['name']}: {len(ads)} read, {len(matching)} match")
         for listing in matching:
             print(message.render(listing, labels[listing.city]))
     print("== DOM.RIA (invented samples, never posted)")
@@ -48,7 +47,7 @@ def main() -> int:
     now = datetime.now(ZoneInfo(settings["timezone"]))
 
     if args.preview:
-        return 0 if preview(settings) else 1
+        return 0 if preview(settings, now) else 1
 
     token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
     if not token:

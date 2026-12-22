@@ -52,11 +52,16 @@ _KINDS = [
     (r"набережн[аій]+|наб\.", "наб."),
 ]
 _PREFIXED = [
-    (re.compile(rf"(?<![\w-])(?i:{kind})\s*((?:[А-ЯІЇЄҐ]\.\s?)?{_CAP}(?:\s{_CAP}){{0,2}}){_HOUSE}"), label)
+    (re.compile(rf"(?<![\w-])(?i:{kind})\s*((?:[А-ЯІЇЄҐ]\.\s?)?{_CAP}(?:[ \t]{_CAP}){{0,2}}){_HOUSE}"), label)
     for kind, label in _KINDS
 ]
 # "Рейтарська, 9": a street-like adjective needs a house number to count.
 _BARE = re.compile(rf"(?<![\w-])([А-ЯІЇЄҐ][а-яіїєґ'’ʼ-]+(?:ська|цька|зька|ская|цкая)){_HOUSE}")
+
+
+def _nominative(street: str) -> str:
+    """"на вул. Рейтарській" -> "Рейтарська"."""
+    return re.sub(r"(ськ|цьк|зьк|н)ій$", r"\1а", street)
 
 
 def address(text: str) -> tuple[str | None, str | None]:
@@ -65,7 +70,8 @@ def address(text: str) -> tuple[str | None, str | None]:
     for rx, label in _PREFIXED:
         for m in rx.finditer(text):
             if best is None or (m[2] and not best[1]):
-                best = (f"{label} {m[1]}", m[2])
+                name = _nominative(m[1]) if label == "вул." else m[1]
+                best = (f"{label} {name}", m[2])
     if best and best[1]:
         return best
     for m in _BARE.finditer(text):

@@ -23,7 +23,8 @@ jobs:
           mkdir state
           # An absent branch means a first run. Any other failure must stop here,
           # or the monitor would start over with an empty memory.
-          if [ -n "$(git ls-remote --heads origin state)" ]; then
+          branch=$(git ls-remote --heads origin state)
+          if [ -n "$branch" ]; then
             git fetch --depth=1 origin state
             git show FETCH_HEAD:latastate.sqlite3 > state/latastate.sqlite3
           fi
