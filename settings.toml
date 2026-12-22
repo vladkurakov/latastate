@@ -1,0 +1,48 @@
+# Everything you may want to change without touching the code.
+
+timezone = "Europe/Kyiv"
+quiet_hours = [0, 6]              # no messages from 00:00 to 06:00
+
+[filters]
+area_min = 50                     # m²
+area_max = 200
+floor_max = 1                     # 1st floor and anything below it
+power_min_kw = 21
+keep_unknown_power = true         # send listings that don't state the power, marked as such
+max_age_days = 7                  # older ads that were only renewed are not news
+
+[telegram]
+chat_id = -1005626102272          # the LataState group; useless without the bot token
+single_message_limit = 15         # above this, listings are combined into a few messages
+
+# To add a city: copy a block, set its name as OLX shows it, and the city part
+# of its OLX address (olx.ua/uk/nedvizhimost/.../arenda-.../<olx>/).
+[[cities]]
+name = "Київ"
+label = "м.Київ"
+olx = "kiev"
+
+[[cities]]
+name = "Ірпінь"
+label = "м.Ірпінь"
+olx = "irpen"
+
+[[cities]]
+name = "Буча"
+label = "м.Буча"
+olx = "bucha"
+
+[[cities]]
+name = "Ворзель"
+label = "с.Ворзель"
+olx = "vorzel"
+
+[[cities]]
+name = "Бровари"
+label = "м.Бровари"
+olx = "brovary"
+
+[[cities]]
+name = "Бориспіль"
+label = "м.Бориспіль"
+olx = "borispol"

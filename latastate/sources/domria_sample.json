@@ -1,0 +1,11 @@
+[
+  {"id": "sample-1", "url": "https://dom.ria.com/uk/sample-1", "city": "Київ", "title": "Оренда приміщення під кафе",
+   "description": "Фасад, окремий вхід, виділено 25 кВт.", "area": 75, "floor": 1, "price": 1500, "currency": "USD",
+   "street": "вул. Прикладна", "house": "44", "created": "2026-12-22T08:00:00+02:00"},
+  {"id": "sample-2", "url": "https://dom.ria.com/uk/sample-2", "city": "Ірпінь", "title": "Цокольне приміщення",
+   "description": "Після ремонту.", "area": 120.5, "floor": 0, "price": 40000, "currency": "UAH",
+   "street": "вул. Зразкова", "house": "7", "created": "2026-12-22T08:00:00+02:00"},
+  {"id": "sample-3", "url": "https://dom.ria.com/uk/sample-3", "city": "Бровари", "title": "Офіс на 3 поверсі",
+   "description": "Не підходить за поверхом.", "area": 90, "floor": 3, "price": 30000, "currency": "UAH",
+   "street": "вул. Тестова", "house": "1", "created": "2026-12-22T08:00:00+02:00"}
+]

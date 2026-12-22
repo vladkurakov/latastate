@@ -1,0 +1,160 @@
+import json
+import tomllib
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+
+from latastate import filters, message, monitor, telegram
+from latastate.models import Listing
+from latastate.sources import SourceError, domria, olx
+from latastate.store import Store
+
+NOW = datetime(2026, 12, 22, 12, tzinfo=timezone.utc)
+SETTINGS = tomllib.loads((Path(__file__).parent.parent / "settings.toml").read_text(encoding="utf-8"))
+ONE_CITY = {**SETTINGS, "cities": SETTINGS["cities"][:1]}
+
+
+def listing(id="1", **fields):
+    return Listing(**{"source": "OLX", "id": id, "url": f"https://olx/{id}", "city": "Київ", "title": "Оренда",
+                      "area": 75, "floor": 1, "price": 60000, "created": NOW, "refreshed": NOW, **fields})
+
+
+def ad(id=1, city="Київ", params=(("floor", "1"), ("total_area", "130")), refreshed="2026-12-22T11:07:12+02:00", promoted=False):
+    return {"id": id, "title": "Оренда,  Видубичі", "description": "Світло 30 кВт<br />вул. Тестова, 5", "url": f"https://olx/{id}",
+            "createdTime": "2026-12-22T11:00:00+02:00", "lastRefreshTime": refreshed, "isPromoted": promoted,
+            "params": [{"key": k, "normalizedValue": v} for k, v in params],
+            "price": {"regularPrice": {"value": 60000, "currencyCode": "UAH"}},
+            "location": {"cityName": city, "pathName": f"Київська область, {city}, Печерський"}}
+
+
+def page(ads, total_pages=1):
+    state = json.dumps({"listing": {"listing": {"ads": ads, "totalPages": total_pages}}})
+    return f"<script>window.__PRERENDERED_STATE__= {json.dumps(state)};</script>"
+
+
+@pytest.fixture
+def world():
+    """A monitor with a fake site and a fake group."""
+    class World:
+        site, posts, store = [], [], Store(":memory:")
+
+        def run(self, now=NOW):
+            def fetch(city, rules, since):
+                if isinstance(self.site, Exception):
+                    raise self.site
+                return self.site
+            return monitor.run(ONE_CITY, self.store, now, fetch, self.posts.append, log=lambda *_: None)
+
+    result = World()
+    result.posts = []
+    result.store = Store(":memory:")
+    return result
+
+
+def test_first_run_is_silent_then_only_new_ones_are_posted_once(world):
+    world.site = [listing("1")]
+    assert world.run()
+    assert world.posts == []
+    world.site = [listing("1"), listing("2")]
+    world.run()
+    assert len(world.posts) == 1 and "https://olx/2" in world.posts[0]
+    world.run()
+    assert len(world.posts) == 1
+
+
+def test_renewed_old_ads_and_reposts_are_not_news(world):
+    world.site = [listing("1", street="вул. Тестова", house="5")]
+    world.run()
+    world.site = [listing("2", created=NOW - timedelta(days=60)), listing("3", street="вул. Тестова", house="5")]
+    world.run()
+    assert world.posts == []
+
+
+def test_listings_are_retried_when_telegram_fails(world):
+    world.site = [listing("1")]
+    world.run()
+    world.site = [listing("2")]
+    good, world.posts = world.posts, None  # sending now raises
+    with pytest.raises(AttributeError):
+        world.run()
+    world.posts = good
+    world.run()
+    assert len(world.posts) == 1
+
+
+def test_broken_site_warns_once_and_again_after_recovery(world):
+    world.site = SourceError("HTTP 403")
+    assert not world.run()
+    assert not world.run()
+    assert len(world.posts) == 1 and "HTTP 403" in world.posts[0]
+    world.site = [listing("1")]
+    assert world.run()
+    world.site = SourceError("HTTP 403")
+    world.run()
+    assert len(world.posts) == 2
+
+
+@pytest.mark.parametrize("fields, reason", [
+    ({}, None),
+    ({"area": 49}, "area"),
+    ({"area": 201}, "area"),
+    ({"floor": 2}, "floor"),
+    ({"floor": -1}, None),
+    ({"floor": None, "area": None}, None),
+    ({"title": "Оренда, 15 кВт"}, "power"),
+    ({"title": "Оренда, 21 кВт"}, None),
+])
+def test_filters(fields, reason):
+    assert filters.rejection(listing(**fields), SETTINGS["filters"]) == reason
+
+
+def test_message():
+    full = listing(street="вул. Грутліка", house="44", price=1500, currency="USD", title="Оренда 25 кВт")
+    assert message.render(full, "м.Київ") == (
+        "🏢 м.Київ, вул. Грутліка, 44, 75 м.кв, 1-й поверх, вартість оренди - 1 500 дол., 25 кВт\nOLX · https://olx/1")
+    bare = listing(area=None, floor=None, price=None, title="380 В")
+    assert message.render(bare, "м.Київ").startswith(
+        "🏢 м.Київ, вулиця не вказана, площа не вказана, поверх не вказано, вартість оренди не вказана, потужність не вказана (є 380 В)")
+    assert "350 грн (ймовірно, за м²)" in message.render(listing(price=350, area=190), "м.Київ")
+
+
+def test_many_listings_are_combined():
+    assert telegram.batches(["a"] * 15, 15) == [[i] for i in range(15)]
+    groups = telegram.batches(["x" * 300] * 40, 15)
+    assert sorted(i for g in groups for i in g) == list(range(40))
+    assert all(sum(302 for _ in g) <= 4096 for g in groups)
+    assert telegram.batches([], 15) == []
+
+
+def test_olx_ad():
+    parsed, promoted = olx.parse_page(page([ad(promoted=True)]))[0][0]
+    assert promoted
+    assert (parsed.title, parsed.area, parsed.floor, parsed.price, parsed.district) == ("Оренда, Видубичі", 130, 1, 60000, "Печерський")
+    assert (parsed.street, parsed.house) == ("вул. Тестова", "5")
+    assert olx.parse_page(page([ad(params=())]))[0][0][0].floor is None
+
+
+def test_olx_reads_pages_until_they_are_older_than_the_last_check():
+    old = "2026-12-01T10:00:00+02:00"
+    pages = [page([ad(1), ad(2, city="Буча")], 3), page([ad(3, refreshed=old), ad(4, promoted=True)], 3), page([ad(5)], 3)]
+    urls = []
+
+    def get(url):
+        urls.append(url)
+        return pages[len(urls) - 1]
+
+    found = olx.fetch({"name": "Київ", "olx": "kiev"}, SETTINGS["filters"], NOW - timedelta(days=1), get)
+    assert [item.id for item in found] == ["1", "3", "4"]
+    assert len(urls) == 2 and "page=2" in urls[1]
+
+
+@pytest.mark.parametrize("html", ["<html>captcha</html>", "__PRERENDERED_STATE__= \"{}\"", page([{"id": 1}])])
+def test_olx_layout_change_is_reported(html):
+    with pytest.raises(SourceError):
+        olx.parse_page(html)
+
+
+def test_domria_samples_go_through_the_same_filters():
+    kept = [item.id for item in domria.sample() if not filters.rejection(item, SETTINGS["filters"])]
+    assert kept == ["sample-1", "sample-2"]

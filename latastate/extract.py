@@ -1,0 +1,74 @@
+"""Reads power, floor and address out of free Ukrainian or Russian ad text."""
+
+import re
+
+_KW = re.compile(r"(\d+(?:[.,]\d+)?)\s*-?\s*(?:квт|kwt|kw|kvt)(?!\s*[*·/.-]?\s*(?:год|час|ч\b|h\b)|\s*/\s*(?:м|кв))", re.I)
+# Appliances whose own rating is not the power supplied to the premises.
+_APPLIANCE = re.compile(r"котел|котл|генератор|кондиц|інвертор|инвертор|обігрів|обогрев|бойлер|сонячн|солнечн|батаре|акумул|аккумул|ибп|дбж", re.I)
+_THREE_PHASE = re.compile(r"\b380\b|(?:3|три|трьох|трех|трёх)\s*-?\s*фаз", re.I)
+
+
+def power_kw(text: str) -> float | None:
+    """The highest power stated for the premises, or None if the ad doesn't say."""
+    found = []
+    for m in _KW.finditer(text):
+        clause = re.split(r"[,;.!\n]\s", text[max(0, m.start() - 40):m.start()])[-1]
+        if not _APPLIANCE.search(clause):
+            found.append(float(m[1].replace(",", ".")))
+    return max(found, default=None)
+
+
+def three_phase(text: str) -> bool:
+    return bool(_THREE_PHASE.search(text))
+
+
+_BASEMENT = re.compile(r"цокол|підвал|подвал", re.I)
+# "2 поверх", "на 1-му поверсі", "1й этаж"; not "9 поверхів" or "5-поверховий".
+_FLOOR = re.compile(r"(?<![\d/.,])(\d{1,2})\s*-?\s*(?:й|ий|му|ому|м|ом|го|ый|і)?\s+(?:поверх|поверсі|поверсу|поверху|этаж|этаже)\b", re.I)
+_FLOOR_WORDS = [
+    (re.compile(r"\b(?:перш|перв)\w{1,3}\s+(?:поверх|поверсі|поверху|этаж|этаже)\b", re.I), 1),
+    (re.compile(r"\b(?:друг|втор)\w{1,3}\s+(?:поверх|поверсі|поверху|этаж|этаже)\b", re.I), 2),
+    (re.compile(r"\b(?:трет)\w{1,4}\s+(?:поверх|поверсі|поверху|этаж|этаже)\b", re.I), 3),
+]
+
+
+def floor(text: str) -> int | None:
+    """The lowest floor mentioned (0 for a basement), or None if the ad doesn't say."""
+    floors = [int(m[1]) for m in _FLOOR.finditer(text)]
+    floors += [n for rx, n in _FLOOR_WORDS if rx.search(text)]
+    if floors:
+        return min(floors)
+    return 0 if _BASEMENT.search(text) else None
+
+
+_CAP = r"[А-ЯІЇЄҐ][а-яіїєґё'’ʼ]+(?:-[А-ЯІЇЄҐа-яіїєґ][а-яіїєґё'’ʼ]+)?"
+_HOUSE = r"(?:\s*,?\s*(?:буд\.?|дом|д\.|№)?\s*(\d{1,3}(?:/\d{1,3})?(?:\s?-?[а-гА-Г](?![а-яіїєґ]))?)(?![\d.,]*\s*(?:м\b|м2|м²|кв|пов|этаж|грн|\$|хв|мин|й\b|-й)))?"
+_KINDS = [
+    (r"вулиц[яію]|вул\.?|улиц[аеы]|ул\.?", "вул."),
+    (r"проспект[іу]?|просп\.?|пр-т\.?", "просп."),
+    (r"бульвар[іу]?|бульв\.?|б-р\.?", "бул."),
+    (r"провулок|провулку|пров\.?|переулок|пер\.", "пров."),
+    (r"площ[аі]|пл\.", "пл."),
+    (r"набережн[аій]+|наб\.", "наб."),
+]
+_PREFIXED = [
+    (re.compile(rf"(?<![\w-])(?i:{kind})\s*((?:[А-ЯІЇЄҐ]\.\s?)?{_CAP}(?:\s{_CAP}){{0,2}}){_HOUSE}"), label)
+    for kind, label in _KINDS
+]
+# "Рейтарська, 9": a street-like adjective needs a house number to count.
+_BARE = re.compile(rf"(?<![\w-])([А-ЯІЇЄҐ][а-яіїєґ'’ʼ-]+(?:ська|цька|зька|ская|цкая)){_HOUSE}")
+
+
+def address(text: str) -> tuple[str | None, str | None]:
+    """(street, house number); either may be None."""
+    best = None
+    for rx, label in _PREFIXED:
+        for m in rx.finditer(text):
+            if best is None or (m[2] and not best[1]):
+                best = (f"{label} {m[1]}", m[2])
+    if best and best[1]:
+        return best
+    for m in _BARE.finditer(text):
+        if m[2]:
+            return f"вул. {m[1]}", m[2]
+    return best or (None, None)

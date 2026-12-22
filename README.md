@@ -1,2 +1,43 @@
-# latastate
-Ukrainian lookup for the real estate
+# Latastate
+
+Ukrainian lookup for the real estate.
+
+Checks property sites for new commercial rentals in Kyiv, Irpin, Bucha, Vorzel, Brovary and Boryspil, and posts each new one to a Telegram group:
+
+```
+🏢 м.Київ, вул. Прикладна, 44, 75 м.кв, 1-й поверх, вартість оренди - 1 500 дол., 25 кВт
+OLX · https://www.olx.ua/...
+```
+
+It keeps premises of 50 to 200 m² on the 1st floor or in a basement, with 21 kW or more. Listings that don't state the floor or the power are sent too, and say so.
+
+| Site | Status |
+| --- | --- |
+| OLX | live |
+| DOM.RIA | invented sample data, used only in tests and previews, until there is an API key |
+
+## How it runs
+
+Everything runs in GitHub Actions; nothing needs to be installed anywhere.
+
+- **Monitor** runs at 09:00, 12:00, 15:00, 18:00 and 21:00 Kyiv time. You can also start it by hand: Actions > Monitor > Run workflow.
+- **Check** runs the tests on every pull request, prints what currently matches on OLX, and tests the bot token. It posts nothing.
+
+The first run only remembers what is already listed. Later runs post what has appeared since. That memory is a SQLite file on the `state` branch; deleting the branch starts it over.
+
+If a site can't be read, the group gets one warning and the run is marked as failed.
+
+## Setup
+
+Add the bot token as a [repository secret](../../settings/secrets/actions/new) named `TELEGRAM_BOT_TOKEN`. Never put it in the code.
+
+Filters, cities, the group and quiet hours are in [`settings.toml`](settings.toml).
+
+## Development
+
+Python 3.13, no dependencies apart from pytest for the tests.
+
+```
+python -m pytest
+python -m latastate --preview
+```
