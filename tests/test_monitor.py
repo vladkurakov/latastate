@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from latastate import filters, message, monitor, telegram
+from latastate import filter_check, filters, message, monitor, telegram
 from latastate.models import Listing
 from latastate.sources import Check, SourceError, Window, domria, olx
 from latastate.store import Store
@@ -251,3 +251,32 @@ def test_olx_layout_change_is_reported(html):
 def test_domria_samples_go_through_the_same_filters():
     kept = [item.id for item in domria.sample() if not filters.rejection(item, SETTINGS["filters"])]
     assert kept == ["sample-1", "sample-2"]
+
+
+def test_saved_ads_can_be_judged_again(world):
+    kept, chair = listing("1", title="Оренда магазину"), listing("2", title="Оренда робочого місця")
+    world.site = [kept, chair]
+    world.run()
+    world.store.record_posted([chair], NOW)  # as if an older filter had let it through
+    world.store.db.execute("UPDATE ads SET rejection = NULL")
+    posts, lines = len(world.posts), []
+    filter_check.report(world.store, SETTINGS["filters"], log=lines.append)
+    text = "\n".join(lines)
+    assert "CHANGED since the last check of the sites: 1" in text
+    assert "ALREADY IN THE GROUP, but left out by the filter now: 1" in text
+    assert "kept -> workplace" in text
+    assert len(world.posts) == posts
+    lines.clear()
+    filter_check.report(world.store, SETTINGS["filters"], search="МАГАЗИН", log=lines.append)
+    assert lines[0] == '1 saved ads that mention "МАГАЗИН"'
+
+
+def test_saved_ads_have_no_contacts_and_expire(world):
+    world.site = [listing(description="Ціна 45 000 грн, 2026 рік. Тел. +38 (050) 411-42-62, 0671234567, 050_411_42_62, a.b@mail.com, t.me/abc")]
+    world.run()
+    [(saved, _)] = world.store.saved_ads()
+    assert not re.search(r"411|1234|mail|t\.me", saved.description)
+    assert "45 000 грн, 2026 рік" in saved.description
+    world.site = []
+    world.run(NOW + timedelta(days=31))
+    assert world.store.saved_ads() == []

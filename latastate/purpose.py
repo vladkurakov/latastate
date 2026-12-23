@@ -36,6 +36,26 @@ _WORKPLACE = re.compile(
     rf"|{_RENT}\W+(?:в оренду\W+|в аренду\W+)?(?:\w+\W+)?каб[іи]нет(?!н)|^\W*каб[іи]нет\w*\W+(?:\w+\W+)?(?:{_MASTER}|в оренду|в аренду)"
     rf"|погодинн|почасов", re.I)
 
+# Many such ads have a harmless title, "Аренда в Салоне красоты", and only the text says what is on offer.
+_PERSON = (r"(?:перукар(?!н|сь)|парикмахер(?!с)|барбер(?!ш)|майст(?:р|ер\b|ер[аи]\b)|мастер(?!с)|косметолог(?![іи])|мас+ажист|бровист|в[іи]зажист"
+           r"|колорист|лешмейкер|тату.?майст|психолог|стоматолог(?![іи]))")
+_SALON = r"(?:салон|клін[іи]ц|клиник|перукарн|парикмахерск|барбершоп|студії|студии|спорт\w*клуб|фітнес.?клуб)"
+_PLACE_INSIDE = re.compile(
+    rf"{_RENT}(?:(?!\d|\b(?:з|із|зі|с|со)\b)[^.!?,\n]){{0,40}}?(?:(?:робоч|рабоч)\w+ (?:місц|мест)|(?:перукар|парикмахер)\w+ (?:крісл|кресл|місц|мест)"
+    rf"|(?:крісл|кресл|кушетк|місц|мест)\w*\W+(?:(?:для|під|под)\W+)?{_PERSON})"
+    rf"|{_RENT}\W+(?:[\w'’ʼ]+\W+){{0,4}}?каб[іи]нет\w*\W+(?:(?:для|під|под)\W+(?:\w+\W+)?{_PERSON}|{_PERSON}|(?:в|у)\W+(?:\w+\W+)?{_SALON})", re.I)
+_INSIDE_TITLE = re.compile(
+    rf"(?:шука|запрош|приглаш|ищ[уе]|оренд|аренд|зда[мєю]|сда[мюеё])\w*\W+(?:[\w'’ʼ]+\W+){{0,2}}?{_PERSON}"
+    rf"|{_RENT}\W+(?:\w+\W+)?(?:в|у)\W+(?:\w+\W+){{0,2}}?{_SALON}", re.I)
+
+# Prices by the hour, day or shift. Monthly rents are far higher, unless the price is per square metre.
+_BY_THE_HOUR = re.compile(
+    r"\d\s*(?:грн|₴|uah)\.?\s*(?:/|за|на|в)?\s*(?:1\s*)?(?:год|час\b|день|доб|сутк|змін|смен)|(?<!паркування )(?<!парковка )(?:погодин|почасов)"
+    r"|(?<!без )(?:подобов|посуточн)|по.?змінн|по.?сменн", re.I)
+_EVENT_TITLE = re.compile(r"де?нь? народж|дн[яі] народж|день рожд|вечір(?:к|ок)|вечеринк|(?:для|під) (?:ваш\w* |проведення )?зах[оі]д|(?:оренд|аренд)\w* (?:\w+ )?зал|спорт\w* зал", re.I)
+_SHOP_TITLE = re.compile(r"магазин|торг|маркет|кафе", re.I)
+_MONTHLY_FROM = {"UAH": 3000, "USD": 70, "EUR": 60}
+
 # Sellers also put sales in the rental sections. "Офіс продажів" is a use, not a sale.
 _SALE = re.compile(r"(?<!офіс )(?<!офис )(?<!відділ )(?<!отдел )(?<!центр )прода(?:ж(?!\w*\s+(?:мебл|аксес|товар))|м\b|[єюё]|ет)", re.I)
 _RENTAL = re.compile(r"оренд|аренд|зда[мєю]|сда[мюеё]", re.I)
@@ -52,11 +72,22 @@ def _is_sale(listing: Listing) -> bool:
     return bool(_SALE.search(listing.text) or not _RENTAL.search(listing.text))
 
 
+def _is_workplace(listing: Listing) -> bool:
+    if _WORKPLACE.search(listing.title) and not re.search(r"\d\s+(?:робоч|рабоч)", listing.title):
+        return True
+    if _INSIDE_TITLE.search(listing.title) or _PLACE_INSIDE.search(listing.text):
+        return True
+    if not 0 < (listing.price or 0) < _MONTHLY_FROM.get(listing.currency, 0):
+        return False
+    return bool(_BY_THE_HOUR.search(listing.text) or re.search(r"під ваш\w* зах[оі]д", listing.text, re.I)
+                or _EVENT_TITLE.search(listing.title) and not _SHOP_TITLE.search(listing.title))
+
+
 def rejection(listing: Listing) -> str | None:
     """Why the ad isn't a rental where a shop could open, or None. When in doubt, None."""
     if _is_sale(listing):
         return "sale"
-    if _WORKPLACE.search(listing.title) and not re.search(r"\d\s+(?:робоч|рабоч)", listing.title):
+    if _is_workplace(listing):
         return "workplace"
     title = _STREET.sub("", listing.title)  # "вул. Складська" says nothing about the premises
     kinds = {kind.strip().lower() for kind in listing.kind.split(",") if kind.strip()}
