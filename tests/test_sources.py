@@ -39,6 +39,13 @@ def test_lun_long_text_is_stored_apart():
     assert ad.description == text and ad.floor == 2
 
 
+def test_lun_long_text_right_after_a_digit():
+    first, second = "Оренда 2026", "Магазин"
+    tail = "".join(f"{key}:T{len(text.encode()):x},{text}" for key, text in (("6a", first), ("6b", second)))
+    ads = lun.parse_page(lun_page(lun_ad(text="$6a"), lun_ad(id=2, text="$6b"), tail=tail))
+    assert [ad.description for ad in ads] == [first, second]
+
+
 def test_lun_keeps_only_the_city_asked_for():
     page = lun_page(lun_ad(), lun_ad(id=2, geoEntities=[{"type": "city", "name": "Чайки"}]))
     assert [ad.id for ad in lun.fetch({"name": "Київ", "lun": ["commercial"]}, WINDOW, lambda url: page)] == ["1"]
@@ -136,3 +143,14 @@ def test_layout_change_is_reported(site):
 def test_domik_marks_ads_from_its_warehouse_category():
     page = domik_page(1, domik_ad(1, "Київ, Драгоманова вул., 44А"))
     assert [ad.kind for ad in domik.fetch("sklad", {"Київ"}, WINDOW, lambda url: page)] == ["склад"]
+
+
+def test_bon_skips_a_posted_ad_whose_page_fails():
+    def get(url):
+        if url.endswith(("/3", "/7")):
+            raise SourceError("timed out")
+        return bon_card(3, "Магазин", "22.12.2026") + bon_card(7, "Кафе", "22.12.2026")
+    window = Window(None, lambda ad: ad.id != "9", lambda ad: False)
+    assert list(bon.fetch({"name": "Київ", "bon": "kiev"}, window, get)) == []
+    with pytest.raises(SourceError):
+        list(bon.fetch({"name": "Київ", "bon": "kiev"}, Window(None, lambda ad: False, lambda ad: False), get))
