@@ -22,6 +22,23 @@ _TITLE_OFFER = re.compile(rf"{_SHOP}|{_ANY_USE}|фасад|комерц|комм
 _TEXT_OFFER = re.compile(
     rf"{_ANY_USE}|(?:\b(?:під|для|под)\b|п[іо]д[іо]йд|підходит|подходит)(?:(?!пор[уя][чд]|рядом|навпроти)[^.!;\n]){{0,80}}?(?:{_SHOP})", re.I)
 
+# What a title has to offer for premises to be more than an office: customers walking in to buy.
+_RETAIL = re.compile(
+    r"(?<!нтернет-)(?<!нтернет )магаз[іиу]н|торг[оіи]|маркет|шоу.?рум|show.?room|бутик|аптек|кафе|кав.?ярн|кофейн|ресторан|піцер|пицц?ер"
+    r"|\bбар\b|пекарн|секонд|в[іи]трин|пвз|пункт\w* видач|street.?retail|р[іи]тейл", re.I)
+# "Здається просторий офіс", but not "здається приміщення під офіс".
+_OFFICE_OFFER = re.compile(rf"(?:оренд|аренд|зда[мєю]|сда[мюеё])\w*\s+(?:(?!під|под|для|або|чи)[\w'’ʼ]+\s+){{0,4}}?(?!під|под|для)(?:{_OFFICE.pattern})", re.I)
+# Signs that premises are fitted out as an office, a clinic or a salon. A plain renovation isn't one.
+_NUMBER = r"(?:\d+|дв[аі]|два|три|чотири|п.?ять|шість|декільк\w+|кільк\w+|нескольк\w+|четыре|пять|шесть)"
+_FITTINGS = [re.compile(pattern, re.I) for pattern in (
+    r"(?<!без )(?<!під )(?<!магазин )(?<!салон )(?:мебл(?:і|ями|ів|ьован)|мебел(?:ь|ью|и)\b|меблир)",
+    rf"{_NUMBER}[- ](?:х |ти )?(?:\w+ ){{0,2}}каб[іи]нет|каб[іи]нетн\w+ (?:систем|планув|планир)|окрем\w+ каб[іи]нет|отдельн\w+ каб[іи]нет|каб[іи]нет\w* (?:кер[іи]вник|директор|руковод)|зал\w*\s*\+\s*каб[іи]нет",
+    r"рецеп|ресепш|reception",
+    r"переговорн|конференц",
+    r"робочих місць|рабочих мест|робоч\w+ прост[іо]р",
+    r"оф[іи]сн\w+ (?:ремонт|меб|центр)|(?:сучасн|просторн|св[іе]тл|готов)\w+ оф[іи]с",
+    r"(?:в|у|на територ\w+) (?:\w+ )?(?:б[іи]знес.?центр|бц\b)",
+)]
 # "з паркомісцем", "є комора", "склад з офісом": an extra, not what the premises are for.
 _EXTRA = re.compile(r"(?<!\w)(?:з|із|зі|с|є|есть|\+)\s+(?:паркомісц|машиномісц|комор|кладов|складом|складськ|гараж|офісом|офисом)\w*", re.I)
 _STREET = re.compile(r"\w+ська\s+вул|(?:вулиц[яі]|вул\.?|ул\.|пров\.?|просп\.?|пл\.?|площ[аі]|м\.|метро)\s*[\w'’-]+", re.I)
@@ -30,6 +47,12 @@ _STREET = re.compile(r"\w+ська\s+вул|(?:вулиц[яі]|вул\.?|ул\.
 _MASTER = (r"перукар|парикмахер|барбер|колорист|кератин|манік|маник|педик|нігт|бров|в[іи]заж|космет|масаж|массаж|лаш|ламі|шугар|перманент|тату"
            r"|майстр|мастер|б.юті|beauty|психолог|логопед|стомат|медичн|лікар|салон")
 _RENT = r"(?:оренд\w*|аренд\w*|зда[мєю]\w*|сда[мею]\w*)"
+
+# A whole salon, clinic, sauna or kindergarten on offer, equipped as one. "Приміщення під салон" is only a suggestion.
+_READY_SALON = re.compile(
+    rf"(?:{_RENT}|готов\w*|діюч\w*|працююч\w*|обладнан\w*|действующ\w*)\W+(?:(?!під|под|для)[\w'’ʼ]+\W+){{0,2}}?(?!під|под|для)"
+    r"(?:салон\w* крас|саун|дит\w+ сад|садоч|тренажерн\w+ зал|хостел|готел|стоматолог|клін[іи]к|клиник|барбершоп|перукарн|парикмахерск|beauty|б.юті|медичн\w+ центр)", re.I)
+
 _WORKPLACE = re.compile(
     rf"(?:робоч|рабоч)\w+ (?:місц|мест)|(?:крісл|кресл|кушетк)"
     rf"|(?:{_MASTER})\w*\W+(?:\w+\W+)?(?:місц|мест|столик)|\b(?:місц[еяь]|мест[оа])\W+(?:(?:для|під|в|у)\W+)?(?:\w+\W+)?(?:{_MASTER})"
@@ -97,11 +120,19 @@ def rejection(listing: Listing) -> str | None:
     in_office_section = kinds and kinds <= _OFFICE_KINDS | _STORAGE_KINDS and re.search(rf"{_OFFICE.pattern}|каб[іи]нет", listing.text, re.I)
     # Some sites give no title. Agents there tick every kind of premises, but open the text with what it is.
     lead = title or _STREET.sub("", listing.description)[:150]
-    office = bool(in_office_section or _OFFICE.search(main or lead))
-    if not (storage or office):
-        return None
-    if _TITLE_OFFER.search(lead):
-        return None
-    if not (storage and _STORAGE.search(main)) and _TEXT_OFFER.search(listing.description):
-        return None
-    return "storage" if storage else "office"
+    retail = _RETAIL.search(lead)
+    fittings = sum(bool(sign.search(listing.text)) for sign in _FITTINGS)
+    if storage and not _TITLE_OFFER.search(lead) and (_STORAGE.search(main) or not _TEXT_OFFER.search(listing.description)):
+        return "storage"
+    is_office = _OFFICE_OFFER.search(lead) or _OFFICE_OFFER.search(listing.description[:200])
+    if (is_office or _OFFICE.search(main or lead)) and (not retail or fittings >= 2):
+        # An empty unit for any use, or on the street front, may name an office among its uses.
+        if is_office or fittings or not re.search(rf"фасад|{_ANY_USE}", lead, re.I):
+            return "office"
+    if in_office_section and not retail and (fittings >= 2 or not (_TITLE_OFFER.search(lead) or _TEXT_OFFER.search(listing.description))):
+        return "office"
+    if _READY_SALON.search(lead) and not retail:
+        return "fitted out"
+    if fittings >= (3 if retail or re.search(r"фасад", lead, re.I) else 2):
+        return "fitted out"
+    return None

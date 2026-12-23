@@ -13,13 +13,14 @@ It looks for places to open a shop or another business with customers. `latastat
 
 - premises for sale that were put in a rental section;
 - containers, storage units, garages, warehouses and workshops;
-- offices, unless the ad also offers them as a shop, café, salon or general-purpose premises;
+- offices, unless the ad also offers them as a shop, café or similar and they aren't fitted out;
+- premises fitted out for something else, with rooms, furniture, a reception and the like, and ready salons, clinics, saunas and kindergartens. A plain renovation is fine, and so are ready shops and cafés;
 - a chair, desk or room in a business that is already working, such as a beauty salon or a clinic, also when only the ad's text says so;
 - halls and event spaces by the hour or day.
 
 When it is unclear, the ad is sent.
 
-It keeps premises of 50 to 200 m² on the 1st floor or in a basement, with 21 kW or more. The floor is read from the ad's text too, since sellers often leave a site's field wrong or empty. Listings that don't state the floor or the power are sent too, and say so.
+It keeps premises of 50 to 200 m² on the 1st floor or in a basement, with 21 kW or more. A size in the title counts as well as the site's field. The floor is read from the ad's text too, since sellers often leave a site's field wrong or empty. Listings that don't state the floor or the power are sent too, and say so.
 
 | Site | Status |
 | --- | --- |

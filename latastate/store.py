@@ -12,6 +12,7 @@ _KEEP_ADS = timedelta(days=30)  # since an ad was last seen on its site
 _AD_FIELDS = ("source", "id", "url", "city", "title", "description", "kind", "area", "floor", "price", "currency")
 # The memory is public, so contact details stay out of it.
 _CONTACT = re.compile(r"(?:\+?\s*3?8)?[\s()_.-]*0(?:[\s()_.-]*\d){9}(?!\d)|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|(?:https?://)?t\.me/\S+|(?<!\w)@\w{4,}")
+_BON_PRICES_FIXED = 1  # value of user_version
 
 
 class Store:
@@ -31,6 +32,11 @@ class Store:
         # The price is 0 when the ad states none, and NULL for ads posted before prices were remembered.
         if "price" not in [column[1] for column in self.db.execute("PRAGMA table_info(posted)")]:
             self.db.executescript("ALTER TABLE posted ADD COLUMN price REAL; ALTER TABLE posted ADD COLUMN currency TEXT;")
+
+        # BON's prices with a fraction were read ten times too high. Take the right ones from the next check,
+        # so that nothing is posted as a new price only because of that.
+        if self.db.execute("PRAGMA user_version").fetchone()[0] < _BON_PRICES_FIXED:
+            self.db.executescript(f"UPDATE posted SET price = NULL WHERE source = 'BON'; PRAGMA user_version = {_BON_PRICES_FIXED};")
 
     def is_posted(self, listing: Listing) -> bool:
         return self._posted_price(listing) is not None
@@ -68,12 +74,20 @@ class Store:
         """Remembers ads as they were read, with the filter's verdict: a reason to leave it out, or None."""
         rows = []
         for item, reason in judged:
+            if not item.description and self.has_text(item):  # BON doesn't open the pages of known ads again
+                with self.db:
+                    self.db.execute("UPDATE ads SET seen = ? WHERE source = ? AND id = ?", (now.isoformat(), item.source, item.id))
+                continue
             values = {field: getattr(item, field) for field in _AD_FIELDS}
             for field in ("title", "description"):
                 values[field] = _CONTACT.sub(" [contact] ", values[field])
             rows.append((*values.values(), now.isoformat(), reason))
         with self.db:
             self.db.executemany(f"INSERT OR REPLACE INTO ads VALUES ({', '.join('?' * (len(_AD_FIELDS) + 2))})", rows)
+
+    def has_text(self, listing: Listing) -> bool:
+        return self.db.execute("SELECT 1 FROM ads WHERE source = ? AND id = ? AND description != ''",
+                               (listing.source, listing.id)).fetchone() is not None
 
     def forget_old_ads(self, now: datetime) -> None:
         with self.db:

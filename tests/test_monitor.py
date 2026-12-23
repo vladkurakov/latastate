@@ -280,3 +280,43 @@ def test_saved_ads_have_no_contacts_and_expire(world):
     world.site = []
     world.run(NOW + timedelta(days=31))
     assert world.store.saved_ads() == []
+
+
+@pytest.mark.parametrize("title, expected", [
+    ("оренда фасадного приміщення в ТРЦ Термінал - 600 м.кв", "area"),
+    ("Оренда МАФ 12 м.кв. на перехресті", "area"),
+    ("Оренда приміщень під бізнес від 50 до 400 м.кв", None),
+    ("Нерухомість 200-400м2", None),
+    ("Оренда приміщення (130 або 260 кв.м.)", None),
+    ("Два приміщення 45,9 кв. м + 43 кв м", None),
+    ("Приміщення від 45м.кв", None),
+    ("Магазин 700 грн/м2", None),
+    ("Магазин 700 грн за 1 м2", None),
+    ("Магазин 80 м²", None),
+    ("Магазин, вул. Микільсько-Ботанічна 14 160 м²", None),
+])
+def test_size_in_the_title(title, expected):
+    assert filters.rejection(listing(title=title, area=100), SETTINGS["filters"]) == expected
+
+
+def test_misread_bon_prices_are_forgotten_once(tmp_path):
+    path = str(tmp_path / "s.sqlite3")
+    old = Store(path)
+    old.record_posted([listing(source="BON", price=6795), listing("2", price=500)], NOW)
+    old.db.execute("PRAGMA user_version = 0")
+    store = Store(path)
+    fixed = listing(source="BON", price=679.5)
+    assert store.old_price(fixed) is None and store.is_posted(fixed)
+    store.fill_in_prices([fixed])
+    assert Store(path).old_price(listing(source="BON", price=900)) == (679.5, "UAH")
+    assert store.old_price(listing("2", price=900)) == (500, "UAH")
+
+
+def test_known_ads_read_without_text_keep_the_saved_text(world):
+    world.site = [listing(description="Текст")]
+    world.run()
+    assert world.windows[-1].is_known(world.site[0])
+    world.site = [listing(area=None)]
+    world.run(NOW + timedelta(hours=3))
+    [(saved, _)] = world.store.saved_ads()
+    assert (saved.description, saved.area) == ("Текст", 75)

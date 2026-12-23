@@ -93,6 +93,25 @@ def area(text: str) -> float | None:
     return float(f"{whole}.{m[2] or 0}")
 
 
+_TITLE_AREAS = re.compile(r"(?<![\d.,/])((?:\d+(?:[.,]\d+)?\s*(?:-|–|або|или|та|і|и|до|\+|/)\s*)*)" + _AREA, re.I)
+_AT_LEAST = re.compile(r"(?:від|от)\s*$", re.I)
+
+
+def title_areas(title: str) -> list[float]:
+    """Every size a title gives, or nothing if it only gives a minimum ("від 45 м²")."""
+    sizes = []
+    for m in _TITLE_AREAS.finditer(title):
+        if _AT_LEAST.search(title[:m.start()]) and not m[1]:
+            return []
+        if re.search(r"(?:за|/)\s*$", title[:m.start()]):
+            continue  # "500 грн за 1 м²"
+        sizes += [float(n.replace(",", ".")) for n in re.findall(r"\d+(?:[.,]\d+)?", m[1])]
+        sizes.append(float("".join(m[2].split()) + "." + (m[3] or "0")))
+        if re.search(r"\s", m[2]):  # "вул. Ботанічна 14 160 м²": a house number and 160, or 14 160?
+            sizes.append(float(m[2].split()[-1]))
+    return sizes
+
+
 _KIND_LAST = [(re.compile(rf"\s+(?i:{kind})$"), label) for kind, label in _KINDS]
 
 

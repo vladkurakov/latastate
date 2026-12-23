@@ -13,7 +13,7 @@ on:
         type: string
         default: ""
       read_sites:
-        description: Read the sites first, about 10 minutes, instead of using only the saved ads
+        description: Read the sites first, about 25 minutes, instead of using only the saved ads
         type: boolean
         default: false
 permissions:
@@ -21,7 +21,7 @@ permissions:
 jobs:
   filter:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
