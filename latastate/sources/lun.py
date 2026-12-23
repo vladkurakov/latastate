@@ -24,7 +24,9 @@ _SITES = {"rieltor.ua": "Rieltor", "lun.ua": NAME}
 
 def _long_text(data: str, key: str) -> str:
     """Long texts are stored apart, as "<key>:T<length in bytes, hex>,<text>"."""
-    m = re.search(rf"(?<![0-9a-f]){key}:T([0-9a-f]+),", data)
+    row = rf"{key}:T([0-9a-f]+),"
+    # The text before it may end in a digit, with nothing in between, so the key can look longer than it is.
+    m = re.search(rf"(?<![0-9a-f]){row}", data) or re.search(row, data)
     if not m:
         return ""
     size = int(m[1], 16)

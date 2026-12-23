@@ -82,6 +82,10 @@ def fetch(city: dict, window: Window, get: Callable[[str], str] = download) -> I
                 add_details(listing, get(listing.url))
             except PageGone:
                 continue
+            except SourceError:
+                if window.is_posted(listing):
+                    continue  # its details can wait for the next check
+                raise
             yield listing
         number += 1
 
