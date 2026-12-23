@@ -13,7 +13,8 @@ It looks for places to open a shop or another business with customers. `latastat
 
 - premises for sale that were put in a rental section;
 - containers, storage units, garages, warehouses and workshops;
-- offices, unless the ad also offers them as a shop, café, salon or general-purpose premises;
+- offices, unless the ad also offers them as a shop, café or similar and they aren't fitted out;
+- premises fitted out for something else, with rooms, furniture, a reception and the like, and ready salons, clinics, saunas and kindergartens. A plain renovation is fine, and so are ready shops and cafés;
 - a chair, desk or room in a business that is already working, such as a beauty salon or a clinic, also when only the ad's text says so;
 - halls and event spaces by the hour or day.
 
