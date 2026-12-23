@@ -19,7 +19,7 @@ It looks for places to open a shop or another business with customers. `latastat
 
 When it is unclear, the ad is sent.
 
-It keeps premises of 50 to 200 m² on the 1st floor or in a basement, with 21 kW or more. The floor is read from the ad's text too, since sellers often leave a site's field wrong or empty. Listings that don't state the floor or the power are sent too, and say so.
+It keeps premises of 50 to 200 m² on the 1st floor or in a basement, with 21 kW or more. A size in the title counts as well as the site's field. The floor is read from the ad's text too, since sellers often leave a site's field wrong or empty. Listings that don't state the floor or the power are sent too, and say so.
 
 | Site | Status |
 | --- | --- |

@@ -53,7 +53,7 @@ def run(settings: dict, checks: list[Check], store: Store, now: datetime, send: 
     for check in checks:
         last_ok = store.last_ok(check.name)
         window = Window(last_ok and last_ok - _OVERLAP, store.is_posted,
-                        lambda listing: store.is_posted(listing) and not store.old_price(listing))
+                        lambda listing: store.is_posted(listing) and not store.old_price(listing) and store.has_text(listing))
         try:
             found = list(check.read(window))
         except SourceError as error:

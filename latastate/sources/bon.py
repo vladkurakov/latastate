@@ -32,10 +32,11 @@ def parse_page(page: str) -> list[Listing]:
             continue  # a banner
         price = _PRICE.search(card)
         price = plain(price[1]) if price else ""
-        digits = re.sub(r"[^\d]", "", price)
+        # "7 474.5 грн.": BON converts dollar prices, which leaves fractions.
+        amount = re.search(r"\d+(?:[.,]\d+)?", re.sub(r"\s|[.,](?=\d{3}(?!\d))", "", price))
         ads.append(Listing(
             source=NAME, id=m["id"], url=_SITE + m["url"], city=plain(m["city"]), title=" ".join(plain(m["title"]).split()),
-            price=float(digits) if digits else None,
+            price=float(amount[0].replace(",", ".")) if amount else None,
             currency=next((code for sign, code in _CURRENCIES.items() if sign in price), "UAH"),
             created=datetime.strptime(m["date"], "%d.%m.%Y").replace(tzinfo=_KYIV),
         ))

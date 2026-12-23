@@ -91,6 +91,12 @@ def test_bon_reads_every_page_the_first_time():
     assert [(ad.id, ad.price) for ad in ads] == [("1", 30800), ("2", None)]
 
 
+@pytest.mark.parametrize("text, price", [("679.5 грн.", 679.5), ("7 474,5 грн.", 7474.5), ("327 152.4 грн.", 327152.4), ("56,000 грн.", 56000)])
+def test_bon_price_with_a_fraction(text, price):
+    [ad] = bon.parse_page(bon_card(1, "Магазин", "22.12.2026", price=text))
+    assert ad.price == price
+
+
 def domik_page(count, *ads):
     data = '{"other":1,"listData":' + json.dumps({"count": count, "data": ads}, ensure_ascii=False) + "}"
     return f'<script id="__preloadString" data-json="{html.escape(data)}"></script>'
