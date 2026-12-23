@@ -1,11 +1,17 @@
-"""SQLite memory of every listing already posted, and the price it was posted with."""
+"""SQLite memory of every listing already posted, and of the ads read lately, to try the filter on."""
 
+import re
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from .models import Listing
 
 _NOTICEABLE = 0.02  # prices that sites convert from dollars drift by less than this from day to day
+
+_KEEP_ADS = timedelta(days=30)  # since an ad was last seen on its site
+_AD_FIELDS = ("source", "id", "url", "city", "title", "description", "kind", "area", "floor", "price", "currency")
+# The memory is public, so contact details stay out of it.
+_CONTACT = re.compile(r"(?:\+?\s*3?8)?[\s()_.-]*0(?:[\s()_.-]*\d){9}(?!\d)|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|(?:https?://)?t\.me/\S+|(?<!\w)@\w{4,}")
 
 
 class Store:
@@ -17,6 +23,10 @@ class Store:
                 PRIMARY KEY (source, id));
             CREATE INDEX IF NOT EXISTS posted_property ON posted (property_key);
             CREATE TABLE IF NOT EXISTS checks (name TEXT PRIMARY KEY, last_ok TEXT, broken INTEGER DEFAULT 0);
+            CREATE TABLE IF NOT EXISTS ads (
+                source TEXT, id TEXT, url TEXT, city TEXT, title TEXT, description TEXT, kind TEXT,
+                area REAL, floor INTEGER, price REAL, currency TEXT, seen TEXT, rejection TEXT,
+                PRIMARY KEY (source, id));
         """)
         # The price is 0 when the ad states none, and NULL for ads posted before prices were remembered.
         if "price" not in [column[1] for column in self.db.execute("PRAGMA table_info(posted)")]:
@@ -53,6 +63,29 @@ class Store:
             self.db.executemany("INSERT OR REPLACE INTO posted VALUES (?, ?, ?, ?, ?, ?)",
                                 [(item.source, item.id, item.property_key, now.isoformat(), item.price or 0, item.currency)
                                  for item in listings])
+
+    def save_ads(self, judged: list[tuple[Listing, str | None]], now: datetime) -> None:
+        """Remembers ads as they were read, with the filter's verdict: a reason to leave it out, or None."""
+        rows = []
+        for item, reason in judged:
+            values = {field: getattr(item, field) for field in _AD_FIELDS}
+            for field in ("title", "description"):
+                values[field] = _CONTACT.sub(" [contact] ", values[field])
+            rows.append((*values.values(), now.isoformat(), reason))
+        with self.db:
+            self.db.executemany(f"INSERT OR REPLACE INTO ads VALUES ({', '.join('?' * (len(_AD_FIELDS) + 2))})", rows)
+
+    def forget_old_ads(self, now: datetime) -> None:
+        with self.db:
+            self.db.execute("DELETE FROM ads WHERE julianday(seen) < julianday(?)", ((now - _KEEP_ADS).isoformat(),))
+
+    def saved_ads(self) -> list[tuple[Listing, str | None]]:
+        """Every remembered ad, with the verdict it got when it was read."""
+        rows = self.db.execute(f"SELECT {', '.join(_AD_FIELDS)}, rejection FROM ads ORDER BY source, city, id")
+        return [(Listing(**dict(zip(_AD_FIELDS, row))), row[-1]) for row in rows]
+
+    def count_posted(self) -> int:
+        return self.db.execute("SELECT count(*) FROM posted").fetchone()[0]
 
     def last_ok(self, name: str) -> datetime | None:
         row = self.db.execute("SELECT last_ok FROM checks WHERE name = ?", (name,)).fetchone()

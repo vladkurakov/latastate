@@ -61,6 +61,7 @@ def run(settings: dict, checks: list[Check], store: Store, now: datetime, send: 
             problems[check.name] = str(error)
             continue
         read[check.source] += len(found)
+        store.save_ads([(listing, filters.rejection(listing, settings["filters"])) for listing in found], now)
         listings, outcome = pick_unposted(found, store, settings["filters"])
         log(f"{check.name}: {len(found)} read, {dict(outcome)}")
         texts = [message.render(listing, labels[listing.city], store.old_price(listing)) for listing in listings]
@@ -79,5 +80,6 @@ def run(settings: dict, checks: list[Check], store: Store, now: datetime, send: 
         send("⚠️ Не вдалося перевірити: " + "; ".join(f"{name} ({problem})" for name, problem in newly_broken.items()))
         for name in newly_broken:
             store.mark_broken(name)
+    store.forget_old_ads(now)
     store.mark_ok(_RUN, now)
     return not problems

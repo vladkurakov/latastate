@@ -14,7 +14,8 @@ It looks for places to open a shop or another business with customers. `latastat
 - premises for sale that were put in a rental section;
 - containers, storage units, garages, warehouses and workshops;
 - offices, unless the ad also offers them as a shop, café, salon or general-purpose premises;
-- a chair, desk or room in a business that is already working, and halls by the hour.
+- a chair, desk or room in a business that is already working, such as a beauty salon or a clinic, also when only the ad's text says so;
+- halls and event spaces by the hour or day.
 
 When it is unclear, the ad is sent.
 
@@ -35,8 +36,9 @@ Everything runs in GitHub Actions; nothing needs to be installed anywhere.
 
 - **Monitor** checks the sites at 09:00, 12:00, 15:00, 18:00 and 21:00 Kyiv time (`check_hours` in `settings.toml`). GitHub starts scheduled runs late or not at all, so **Timer** also starts it every 30 minutes. A run ends within seconds when no check is due. You can also start a check by hand: Actions > Monitor > Run workflow.
 - **Check** runs the tests on every pull request, prints some of what currently matches on the live sites, and tests the bot token. It posts nothing.
+- **Filter check** runs the filter over the ads that Monitor saved and prints the result in its log: what is kept, what is left out and why, what changed since the last check, and which ads in the group would be left out now. It posts nothing. Start it by hand (Actions > Filter check > Run workflow), with a word to search for if you like. It also runs on every pull request, with that pull request's filter.
 
-Every matching ad is posted once, and again if its price changes by more than 2%. LUN shows only the newest 20 or so ads per area, so a new price on an older one there goes unnoticed. The first run, and the first one after a site is added, posts everything that is currently listed. The memory of what was posted is a SQLite file on the `state` branch; deleting the branch posts everything again.
+Every matching ad is posted once, and again if its price changes by more than 2%. LUN shows only the newest 20 or so ads per area, so a new price on an older one there goes unnoticed. The first run, and the first one after a site is added, posts everything that is currently listed. The memory of what was posted is a SQLite file on the `state` branch; deleting the branch posts everything again. The file also keeps the text of every ad read in the last 30 days, without phone numbers and other contacts, for the filter check.
 
 If a site can't be read, the group gets one warning and the run is marked as failed.
 
