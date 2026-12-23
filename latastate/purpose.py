@@ -131,7 +131,7 @@ def rejection(listing: Listing) -> str | None:
     if storage and not _TITLE_OFFER.search(lead) and (_STORAGE.search(main) or not _TEXT_OFFER.search(listing.description)):
         return "storage"
     is_office = _OFFICE_OFFER.search(lead) or _OFFICE_OFFER.search(listing.description[:200]) or re.match(r"\W*(?:під|под) оф[іи]с", listing.description, re.I)
-    if (is_office or _OFFICE.search(main or lead)) and (not retail or fittings >= 2):
+    if (is_office or _OFFICE.search(main or lead)) and (not retail or fittings >= (1 if re.match(r"\W*оф[іи]с", lead, re.I) else 2)):
         # An empty unit for any use, or on the street front, may name an office among its uses.
         if is_office or fittings or not re.search(rf"фасад|{_ANY_USE}", lead, re.I):
             return "office"
