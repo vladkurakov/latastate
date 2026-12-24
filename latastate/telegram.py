@@ -16,6 +16,8 @@ class Telegram:
     def __init__(self, token: str, chat_id: int):
         self._url = f"https://api.telegram.org/bot{token}/"
         self.chat_id = chat_id
+        self.secret = token.encode()
+        self.id = int(token.split(":")[0]) if ":" in token else None  # a token starts with the bot's own id
 
     def _call(self, method: str, **params):
         request = urllib.request.Request(self._url + method, json.dumps(params).encode(),
@@ -41,11 +43,26 @@ class Telegram:
     def check(self) -> str:
         """Confirms the token and the group without posting anything."""
         bot, chat = self._call("getMe"), self._call("getChat", chat_id=self.chat_id)
-        return f"@{bot['username']} can reach the group \"{chat.get('title')}\""
+        member = self._call("getChatMember", chat_id=self.chat_id, user_id=bot["id"])
+        reactions = "sees reactions" if member["status"] == "administrator" else "does NOT see reactions: make it an admin of the group"
+        return f"@{bot['username']} can reach the group \"{chat.get('title')}\" and {reactions}"
 
-    def send(self, text: str) -> None:
-        self._call("sendMessage", chat_id=self.chat_id, text=text, link_preview_options={"is_disabled": True})
+    def send(self, text: str) -> int:
+        """Returns the number of the message in the group."""
+        sent = self._call("sendMessage", chat_id=self.chat_id, text=text, link_preview_options={"is_disabled": True})
         time.sleep(_PAUSE)
+        return sent["message_id"]
+
+    def updates(self, start: int | None, kinds: list[str]) -> list[dict]:
+        """What happened in the group from update number start on, 100 at most.
+
+        Telegram forgets everything before start, so start must already be saved. The rest comes again next time.
+        """
+        place = {} if start is None else {"offset": start}
+        return self._call("getUpdates", allowed_updates=kinds, limit=100, timeout=0, **place)
+
+    def react(self, message_id: int, emoji: str) -> None:
+        self._call("setMessageReaction", chat_id=self.chat_id, message_id=message_id, reaction=[{"type": "emoji", "emoji": emoji}])
 
 
 def batches(texts: list[str], single_limit: int) -> list[list[int]]:

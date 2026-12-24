@@ -46,7 +46,7 @@ def pick_unposted(found: list[Listing], store: Store, rules: dict) -> tuple[list
     return unposted, outcome
 
 
-def run(settings: dict, checks: list[Check], store: Store, now: datetime, send: Callable[[str], None], log: Callable = print) -> bool:
+def run(settings: dict, checks: list[Check], store: Store, now: datetime, send: Callable[[str], int], log: Callable = print) -> bool:
     """Returns False if any site could not be read."""
     labels = {city["name"]: city["label"] for city in settings["cities"]}
     problems, read = {}, Counter()
@@ -66,8 +66,8 @@ def run(settings: dict, checks: list[Check], store: Store, now: datetime, send: 
         log(f"{check.name}: {len(found)} read, {dict(outcome)}")
         texts = [message.render(listing, labels[listing.city], store.old_price(listing)) for listing in listings]
         for group in telegram.batches(texts, settings["telegram"]["single_message_limit"]):
-            send("\n\n".join(texts[i] for i in group))
-            store.record_posted([listings[i] for i in group], now)
+            message_id = send("\n\n".join(texts[i] for i in group))
+            store.record_posted([listings[i] for i in group], message_id, now)
         store.fill_in_prices(found)
         # Only now: if posting failed above, the next run has to read the same period again.
         store.mark_ok(check.name, now)
