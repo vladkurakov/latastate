@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import filter_check, filters, message, monitor
+from . import feedback, filter_check, filters, message, monitor
 from .sources import Check, SourceError, Window, bon, domik, domria, lun, olx
 from .store import Store
 from .telegram import Telegram
@@ -65,8 +65,9 @@ def main() -> int:
     parser.add_argument("--preview", action="store_true", help="print current matches; post and save nothing")
     parser.add_argument("--check-telegram", action="store_true", help="test the token and group; post nothing")
     parser.add_argument("--check-filter", action="store_true", help="run the filter over the saved ads and print the result; post nothing")
+    parser.add_argument("--marks", action="store_true", help="print the ads that people marked in the group; post nothing")
     parser.add_argument("--read-sites", action="store_true", help="with --check-filter: read the sites first; happens anyway if no ads are saved")
-    parser.add_argument("--search", default="", help="with --check-filter: only ads that mention this")
+    parser.add_argument("--search", default="", help="with --check-filter or --marks: only ads that mention this")
     parser.add_argument("--ignore-quiet-hours", action="store_true")
     parser.add_argument("--if-due", action="store_true", help="do nothing if the last of the check hours is already covered")
     parser.add_argument("--db", default="latastate.sqlite3")
@@ -76,6 +77,10 @@ def main() -> int:
 
     if args.preview:
         return 0 if preview(settings, now) else 1
+
+    if args.marks:
+        filter_check.report_marks(Store(args.db), settings["filters"], args.search.strip())
+        return 0
 
     if args.check_filter:
         store = Store(args.db)
@@ -92,11 +97,13 @@ def main() -> int:
         print(bot.check())
         return 0
 
+    store = Store(args.db)
+    feedback.collect(bot, store)  # on every run, because Telegram keeps the marks for 24 hours only
+
     start, end = settings["quiet_hours"]
     if start <= now.hour < end and not args.ignore_quiet_hours:
         print(f"Quiet hours ({now:%H:%M}), nothing to do.")
         return 0
-    store = Store(args.db)
     if args.if_due and not monitor.is_due(store, settings["check_hours"], now):
         print("Already checked since the last check hour, nothing to do.")
         return 0

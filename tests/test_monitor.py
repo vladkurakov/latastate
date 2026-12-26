@@ -49,6 +49,7 @@ def world():
             if len(self.posts) == self.fail_after:
                 raise telegram.TelegramError("sendMessage: timed out")
             self.posts.append(text)
+            return len(self.posts)
 
         def run(self, now=NOW):
             def read(window):
@@ -257,7 +258,7 @@ def test_saved_ads_can_be_judged_again(world):
     kept, chair = listing("1", title="Оренда магазину"), listing("2", title="Оренда робочого місця")
     world.site = [kept, chair]
     world.run()
-    world.store.record_posted([chair], NOW)  # as if an older filter had let it through
+    world.store.record_posted([chair], 50, NOW)  # as if an older filter had let it through
     world.store.db.execute("UPDATE ads SET rejection = NULL")
     posts, lines = len(world.posts), []
     filter_check.report(world.store, SETTINGS["filters"], log=lines.append)
@@ -302,7 +303,7 @@ def test_size_in_the_title(title, expected):
 def test_misread_bon_prices_are_forgotten_once(tmp_path):
     path = str(tmp_path / "s.sqlite3")
     old = Store(path)
-    old.record_posted([listing(source="BON", price=6795), listing("2", price=500)], NOW)
+    old.record_posted([listing(source="BON", price=6795), listing("2", price=500)], 50, NOW)
     old.db.execute("PRAGMA user_version = 0")
     store = Store(path)
     fixed = listing(source="BON", price=679.5)

@@ -1,4 +1,4 @@
-"""SQLite memory of every listing already posted, and of the ads read lately, to try the filter on."""
+"""SQLite memory of every listing already posted, of the ads read lately, to try the filter on, and of people's marks."""
 
 import re
 import sqlite3
@@ -28,6 +28,11 @@ class Store:
                 source TEXT, id TEXT, url TEXT, city TEXT, title TEXT, description TEXT, kind TEXT,
                 area REAL, floor INTEGER, price REAL, currency TEXT, seen TEXT, rejection TEXT,
                 PRIMARY KEY (source, id));
+            CREATE TABLE IF NOT EXISTS messages (message_id INTEGER, source TEXT, id TEXT, PRIMARY KEY (message_id, source, id));
+            CREATE TABLE IF NOT EXISTS marks (
+                source TEXT, id TEXT, message_id INTEGER, who TEXT, how TEXT, mark TEXT, reason TEXT, at TEXT,
+                PRIMARY KEY (source, id, message_id, who, how));
+            CREATE TABLE IF NOT EXISTS updates (one INTEGER PRIMARY KEY CHECK (one = 1), next INTEGER);
         """)
         # The price is 0 when the ad states none, and NULL for ads posted before prices were remembered.
         if "price" not in [column[1] for column in self.db.execute("PRAGMA table_info(posted)")]:
@@ -64,11 +69,42 @@ class Store:
         return key is not None and self.db.execute(
             "SELECT 1 FROM posted WHERE property_key = ?", (key,)).fetchone() is not None
 
-    def record_posted(self, listings: list[Listing], now: datetime) -> None:
+    def record_posted(self, listings: list[Listing], message_id: int, now: datetime) -> None:
         with self.db:
             self.db.executemany("INSERT OR REPLACE INTO posted VALUES (?, ?, ?, ?, ?, ?)",
                                 [(item.source, item.id, item.property_key, now.isoformat(), item.price or 0, item.currency)
                                  for item in listings])
+            self.db.executemany("INSERT OR REPLACE INTO messages VALUES (?, ?, ?)",
+                                [(message_id, item.source, item.id) for item in listings])
+
+    def ads_in_message(self, message_id: int) -> list[tuple[str, str]]:
+        return self.db.execute("SELECT source, id FROM messages WHERE message_id = ?", (message_id,)).fetchall()
+
+    def find_ad(self, source: str, url: str) -> tuple[str, str] | None:
+        return self.db.execute("SELECT source, id FROM ads WHERE source = ? AND url = ?", (source, url)).fetchone()
+
+    def next_update(self) -> int | None:
+        """The number of the first Telegram update that isn't handled yet."""
+        row = self.db.execute("SELECT next FROM updates").fetchone()
+        return row and row[0]
+
+    def set_next_update(self, number: int) -> None:
+        self.db.execute("INSERT OR REPLACE INTO updates VALUES (1, ?)", (number,))
+
+    def set_mark(self, ad: tuple[str, str], message_id: int, who: str, how: str, mark: str | None, reason: str, at: str) -> None:
+        """Replaces what this person said about the ad in this message in the same way. No mark takes it back."""
+        self.db.execute("DELETE FROM marks WHERE source = ? AND id = ? AND message_id = ? AND who = ? AND how = ?",
+                        (*ad, message_id, who, how))
+        if mark:
+            self.db.execute("INSERT INTO marks VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                            (*ad, message_id, who, how, mark, _CONTACT.sub(" [contact] ", reason).strip(), at))
+
+    def marks(self) -> dict[tuple[str, str], list[tuple[str, str]]]:
+        """Each marked ad's marks and reasons, the oldest first."""
+        found = {}
+        for source, id, mark, reason in self.db.execute("SELECT source, id, mark, reason FROM marks ORDER BY at"):
+            found.setdefault((source, id), []).append((mark, reason))
+        return found
 
     def save_ads(self, judged: list[tuple[Listing, str | None]], now: datetime) -> None:
         """Remembers ads as they were read, with the filter's verdict: a reason to leave it out, or None."""
@@ -91,7 +127,8 @@ class Store:
 
     def forget_old_ads(self, now: datetime) -> None:
         with self.db:
-            self.db.execute("DELETE FROM ads WHERE julianday(seen) < julianday(?)", ((now - _KEEP_ADS).isoformat(),))
+            self.db.execute("DELETE FROM ads WHERE julianday(seen) < julianday(?)"
+                            " AND NOT EXISTS (SELECT 1 FROM marks WHERE marks.source = ads.source AND marks.id = ads.id)", ((now - _KEEP_ADS).isoformat(),))
 
     def saved_ads(self) -> list[tuple[Listing, str | None]]:
         """Every remembered ad, with the verdict it got when it was read."""

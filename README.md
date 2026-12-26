@@ -39,7 +39,23 @@ Everything runs in GitHub Actions; nothing needs to be installed anywhere.
 - **Check** runs the tests on every pull request, prints some of what currently matches on the live sites, and tests the bot token. It posts nothing.
 - **Filter check** runs the filter over the ads that Monitor saved and prints the result in its log: what is kept, what is left out and why, what changed since the last check, and which ads in the group would be left out now. It posts nothing. Start it by hand (Actions > Filter check > Run workflow), with a word to search for if you like. It also runs on every pull request, with that pull request's filter.
 
-Every matching ad is posted once, and again if its price changes by more than 2%. LUN shows only the newest 20 or so ads per area, so a new price on an older one there goes unnoticed. The first run, and the first one after a site is added, posts everything that is currently listed. The memory of what was posted is a SQLite file on the `state` branch; deleting the branch posts everything again. The file also keeps the text of every ad read in the last 30 days, without phone numbers and other contacts, for the filter check.
+## Marking ads
+
+React to an ad in the group, and Monitor saves the mark within about half an hour (from 09:00 to midnight; marks made at night are saved in the morning):
+
+| Reaction | Meaning |
+| --- | --- |
+| 💩 | should be removed from the filter: ads like this shouldn't be posted |
+| 👎 | dropped: the right kind of place, but not this one |
+| 👀 | viewed |
+
+To say why, reply to the ad with a minus and the reason, such as "- меблі, це офіс". That also marks it for removal, and works for ads posted before marks existed. If the message lists several ads, quote the one you mean. The bot answers the reply with 👌 when it is saved, or 🤔 when it can't tell which ad is meant. Reply with "+" to take your minus back; to take a reaction back, just remove it.
+
+The marks change nothing by themselves. **Filter check** lists them, and so does `python -m latastate --marks --db <file>`, with the reasons and whether today's filter still keeps each ad. The bot has to be an admin of the group to see reactions. Marks and reasons are saved in this public repository, without names and contacts. Telegram keeps marks for 24 hours, so those made while Monitor is stopped for longer are lost.
+
+## What is posted
+
+Every matching ad is posted once, and again if its price changes by more than 2%. LUN shows only the newest 20 or so ads per area, so a new price on an older one there goes unnoticed. The first run, and the first one after a site is added, posts everything that is currently listed. The memory of what was posted is a SQLite file on the `state` branch; deleting the branch posts everything again. The file also keeps the text of every ad read in the last 30 days, without phone numbers and other contacts, for the filter check. Marked ads are kept for good.
 
 If a site can't be read, the group gets one warning and the run is marked as failed.
 
