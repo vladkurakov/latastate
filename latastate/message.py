@@ -4,7 +4,7 @@ from . import extract
 from .models import Listing
 
 _CURRENCY = {"UAH": "грн", "USD": "дол.", "EUR": "євро"}
-# No Kyiv premises rent this cheaply in total, so such a price is per square metre.
+# No premises rent this cheaply in total, so such a price is per square metre.
 _PER_METRE_BELOW = {"UAH": 30, "USD": 0.7, "EUR": 0.7}
 
 

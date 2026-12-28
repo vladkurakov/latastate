@@ -1,7 +1,8 @@
 """Reads Domik.ua, whose search pages carry the listings as JSON.
 
 The site gets about one new commercial ad a day and can't be read newest first,
-so every page of the Kyiv region is read each time.
+so every page of each region is read each time. Regions rather than cities,
+because a city's own page leaves the city out of the addresses.
 """
 
 import html
@@ -20,6 +21,7 @@ from .web import PageGone, download, plain
 
 NAME = "Domik"
 _SITE = "https://domik.ua"
+_KYIV_REGION = "kiyivska-obl"
 _CATEGORIES = {
     "primischennya-vilnogo-priznachennya": "вільне призначення",
     "torgovelne-primischennya": "торгівля",
@@ -72,8 +74,8 @@ def parse_page(page: str) -> tuple[list[Listing], int]:
         raise SourceError(f"the listing data changed its shape: {error!r}") from error
 
 
-def fetch(category: str, cities: set[str], window: Window, get: Callable[[str], str] = download) -> Iterator[Listing]:
-    url = f"{_SITE}/uk/znyati-{category}-kiyivska-obl"
+def fetch(category: str, region: str, cities: set[str], window: Window, get: Callable[[str], str] = download) -> Iterator[Listing]:
+    url = f"{_SITE}/uk/znyati-{category}-{region}"
     try:
         ads, total = parse_page(get(url))
     except PageGone:  # how Domik shows a category with no ads
@@ -90,5 +92,8 @@ def fetch(category: str, cities: set[str], window: Window, get: Callable[[str], 
 
 
 def checks(settings: dict) -> list[Check]:
-    cities = {city["name"] for city in settings["cities"]}
-    return [Check(NAME, area, partial(fetch, category, cities)) for category, area in _CATEGORIES.items()]
+    regions = {_KYIV_REGION: []}
+    for city in settings["cities"]:
+        regions.setdefault(city.get("domik", _KYIV_REGION), []).append(city["name"])
+    return [Check(NAME, area if region == _KYIV_REGION else f"{cities[0]}, {area}", partial(fetch, category, region, set(cities)))
+            for region, cities in regions.items() if cities for category, area in _CATEGORIES.items()]

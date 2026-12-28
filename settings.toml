@@ -18,9 +18,10 @@ single_message_limit = 60         # above this, listings are combined into a few
 # To add a city: copy a block, set its name as the sites show it, and the last part
 # of its address on each site. Leave a site out if it has no page for the city.
 #   olx: olx.ua/uk/nedvizhimost/kommercheskaya-nedvizhimost/arenda-kommercheskoy-nedvizhimosti/<olx>/
-#   lun: lun.ua/rent/kyiv/<lun>, several pages because LUN shows only the newest 20 or so on each
+#   lun: lun.ua/rent/<lun_region>/<lun>, several pages because LUN shows only the newest 20 or so on each;
+#        without lun_region it is "kyiv", which covers the whole Kyiv region
 #   bon: bon.ua/nedvizhimost/arenda-komercheskoy-nedvizhimosti/<bon>
-# Domik needs nothing here: it is read for the whole Kyiv region.
+#   domik: domik.ua/uk/znyati-ofis-<domik>, the city's region; without it, the Kyiv region
 [[cities]]
 name = "Київ"
 label = "м.Київ"
@@ -73,3 +74,20 @@ label = "м.Бориспіль"
 olx = "borispol"
 lun = ["commercial-boryspil"]
 bon = "borispol"
+
+[[cities]]
+name = "Львів"
+label = "м.Львів"
+olx = "lvov"
+lun_region = "lviv"
+lun = [
+    "commercial",
+    "commercial-halytskyi-district",
+    "commercial-zaliznychnyi-district",
+    "commercial-lychakivskyi-district",
+    "commercial-sykhivskyi-district",
+    "commercial-frankivskyi-district",
+    "commercial-shevchenkivskyi-district",
+]
+bon = "lviv"
+domik = "lvivska-obl"

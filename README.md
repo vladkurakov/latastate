@@ -2,7 +2,7 @@
 
 Ukrainian lookup for the real estate.
 
-Checks property sites for new commercial rentals in Kyiv, Irpin, Bucha, Vorzel, Brovary and Boryspil, and posts each new one to a Telegram group, and again when its price changes:
+Checks property sites for new commercial rentals in Kyiv, Irpin, Bucha, Vorzel, Brovary, Boryspil and Lviv, and posts each new one to a Telegram group, and again when its price changes:
 
 ```
 🏢 м.Київ, вул. Прикладна, 44, 75 м.кв, 1-й поверх, вартість оренди - 1 500 дол., 25 кВт
@@ -55,7 +55,7 @@ The marks change nothing by themselves. **Filter check** lists them, and so does
 
 ## What is posted
 
-Every matching ad is posted once, and again if its price changes by more than 2%. LUN shows only the newest 20 or so ads per area, so a new price on an older one there goes unnoticed. The first run, and the first one after a site is added, posts everything that is currently listed. The memory of what was posted is a SQLite file on the `state` branch; deleting the branch posts everything again. The file also keeps the text of every ad read in the last 30 days, without phone numbers and other contacts, for the filter check. Marked ads are kept for good.
+Every matching ad is posted once, and again if its price changes by more than 2%. LUN shows only the newest 20 or so ads per area, so a new price on an older one there goes unnoticed. The first run, and the first one after a site or city is added, posts everything that is currently listed. The memory of what was posted is a SQLite file on the `state` branch; deleting the branch posts everything again. The file also keeps the text of every ad read in the last 30 days, without phone numbers and other contacts, for the filter check. Marked ads are kept for good.
 
 If a site can't be read, the group gets one warning and the run is marked as failed.
 

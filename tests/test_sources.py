@@ -122,7 +122,7 @@ def test_domik_reads_every_page():
         base + "/page-2": domik_page(4, domik_ad(3, "Бориспільський район, м. Бориспіль, Нова вул., 3", "Цоколь із 10"),
                                      domik_ad(4, "Вишгородський район, м. Вишгород")),
     }
-    ads = list(domik.fetch("ofis", {"Київ", "Ворзель", "Бориспіль"}, WINDOW, pages.__getitem__))
+    ads = list(domik.fetch("ofis", "kiyivska-obl", {"Київ", "Ворзель", "Бориспіль"}, WINDOW, pages.__getitem__))
     assert [(ad.city, ad.street, ad.house, ad.floor) for ad in ads] == [
         ("Київ", "вул. Драгоманова", "44А", 1), ("Ворзель", "вул. Франка", None, 1), ("Бориспіль", "вул. Нова", "3", 0)]
     assert (ads[0].area, ads[0].url) == (78.5, "https://domik.ua/uk/x-id1.html")
@@ -131,7 +131,7 @@ def test_domik_reads_every_page():
 def test_domik_category_without_ads():
     def get(url):
         raise PageGone("HTTP 404")
-    assert list(domik.fetch("ofis", {"Київ"}, WINDOW, get)) == []
+    assert list(domik.fetch("ofis", "kiyivska-obl", {"Київ"}, WINDOW, get)) == []
 
 
 @pytest.mark.parametrize("site", [lun, bon, domik])
@@ -142,7 +142,7 @@ def test_layout_change_is_reported(site):
 
 def test_domik_marks_ads_from_its_warehouse_category():
     page = domik_page(1, domik_ad(1, "Київ, Драгоманова вул., 44А"))
-    assert [ad.kind for ad in domik.fetch("sklad", {"Київ"}, WINDOW, lambda url: page)] == ["склад"]
+    assert [ad.kind for ad in domik.fetch("sklad", "kiyivska-obl", {"Київ"}, WINDOW, lambda url: page)] == ["склад"]
 
 
 def test_bon_skips_a_posted_ad_whose_page_fails():
@@ -154,3 +154,22 @@ def test_bon_skips_a_posted_ad_whose_page_fails():
     assert list(bon.fetch({"name": "Київ", "bon": "kiev"}, window, get)) == []
     with pytest.raises(SourceError):
         list(bon.fetch({"name": "Київ", "bon": "kiev"}, Window(None, lambda ad: False, lambda ad: False), get))
+
+
+def test_a_city_outside_the_kyiv_region():
+    lviv = {"name": "Львів", "lun_region": "lviv", "lun": ["commercial"], "domik": "lvivska-obl"}
+    asked = []
+
+    def get(url):
+        asked.append(url)
+        if "lun.ua" in url:
+            return lun_page(lun_ad(geoEntities=[{"type": "city", "name": "Львів"}]))
+        return domik_page(2, domik_ad(1, "Львів, Наукова вул., 7"), domik_ad(2, "Львівський район, м. Винники"))
+
+    assert [ad.city for ad in lun.fetch(lviv, WINDOW, get)] == ["Львів"]
+    checks = domik.checks({"cities": [{"name": "Київ"}, lviv]})
+    names = [check.name for check in checks]
+    assert "Domik офіси" in names and "Domik Львів, офіси" in names and len(set(names)) == len(names)
+    office = checks[names.index("Domik Львів, офіси")]
+    assert [ad.id for ad in office.read.func(*office.read.args, WINDOW, get)] == ["1"]
+    assert asked == ["https://lun.ua/rent/lviv/commercial", "https://domik.ua/uk/znyati-ofis-lvivska-obl"]
