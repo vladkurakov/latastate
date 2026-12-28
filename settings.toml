@@ -21,7 +21,7 @@ single_message_limit = 60         # above this, listings are combined into a few
 #   lun: lun.ua/rent/<lun_region>/<lun>, several pages because LUN shows only the newest 20 or so on each;
 #        without lun_region it is "kyiv", which covers the whole Kyiv region
 #   bon: bon.ua/nedvizhimost/arenda-komercheskoy-nedvizhimosti/<bon>
-#   domik: domik.ua/uk/znyati-ofis-<domik>, only for a city outside the Kyiv region, which is always read whole
+#   domik: domik.ua/uk/znyati-ofis-<domik>, the city's region; without it, the Kyiv region
 [[cities]]
 name = "Київ"
 label = "м.Київ"
@@ -90,4 +90,4 @@ lun = [
     "commercial-shevchenkivskyi-district",
 ]
 bon = "lviv"
-domik = "lviv"
+domik = "lvivska-obl"

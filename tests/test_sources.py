@@ -157,7 +157,7 @@ def test_bon_skips_a_posted_ad_whose_page_fails():
 
 
 def test_a_city_outside_the_kyiv_region():
-    lviv = {"name": "Львів", "lun_region": "lviv", "lun": ["commercial"], "domik": "lviv"}
+    lviv = {"name": "Львів", "lun_region": "lviv", "lun": ["commercial"], "domik": "lvivska-obl"}
     asked = []
 
     def get(url):
@@ -172,4 +172,4 @@ def test_a_city_outside_the_kyiv_region():
     assert "Domik офіси" in names and "Domik Львів, офіси" in names and len(set(names)) == len(names)
     office = checks[names.index("Domik Львів, офіси")]
     assert [ad.id for ad in office.read.func(*office.read.args, WINDOW, get)] == ["1"]
-    assert asked == ["https://lun.ua/rent/lviv/commercial", "https://domik.ua/uk/znyati-ofis-lviv"]
+    assert asked == ["https://lun.ua/rent/lviv/commercial", "https://domik.ua/uk/znyati-ofis-lvivska-obl"]
