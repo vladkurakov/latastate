@@ -2,7 +2,7 @@
 
 rieltor.ua itself turns GitHub's servers away, so LUN is how its ads get here.
 LUN asks robots not to open "?page=" addresses. Only the first page of each area
-is read, with the newest 20 or so ads, which is why Kyiv is read by district.
+is read, with the newest 20 or so ads, which is why Kyiv and Lviv are read by district.
 """
 
 import json
@@ -17,7 +17,7 @@ from . import Check, SourceError, Window
 from .web import download
 
 NAME = "LUN"
-_BASE = "https://lun.ua/rent/kyiv/"
+_BASE = "https://lun.ua/rent/"
 _CHUNK = re.compile(r'self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)')
 _SITES = {"rieltor.ua": "Rieltor", "lun.ua": NAME}
 
@@ -74,8 +74,9 @@ def parse_page(page: str) -> list[Listing]:
 
 
 def fetch(city: dict, window: Window, get: Callable[[str], str] = download) -> Iterator[Listing]:
+    region = city.get("lun_region", "kyiv")
     for area in city["lun"]:
-        ads = parse_page(get(_BASE + area))
+        ads = parse_page(get(f"{_BASE}{region}/{area}"))
         yield from (listing for listing in ads if listing.city == city["name"])
 
 
